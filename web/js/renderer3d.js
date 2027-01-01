@@ -229,7 +229,7 @@ export class DriftRenderer3D {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.scene = new THREE.Scene();
-    this.fog = new THREE.FogExp2(0xc8ebe9, 0.0028);
+    this.fog = new THREE.FogExp2(0xc8ebe9, 0.0024);
     this.scene.fog = this.fog;
 
     this.camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.4, 1150);
@@ -237,10 +237,10 @@ export class DriftRenderer3D {
     this.target = new THREE.Vector3(DRIFT_GRID * 0.5, 1.2, DRIFT_GRID * 0.5);
     this.desiredTarget = this.target.clone();
     this.yaw = 0.52;
-    this.pitch = 0.40;
-    this.distance = 13.5;
-    this.desiredDistance = 13.5;
-    this.desiredPitch = 0.40;
+    this.pitch = 0.30;
+    this.distance = 11.8;
+    this.desiredDistance = 11.8;
+    this.desiredPitch = 0.30;
     this.followFocus = true;
     this.nearestFireDist = 999;
 
@@ -270,8 +270,9 @@ export class DriftRenderer3D {
     this.shadowDiscTex = this.atelier.makeShadowDiscTexture();
     this.flameTex = this.atelier.makeFlameTexture();
     this.smokeTex = this.atelier.makeSmokeTexture();
-    this.grassTex = this.atelier.makeGrassTuftTexture();
     this.paperTex = this.atelier.makeWatercolorPaperTexture();
+    this.floraTexBySeason = new Map();
+    this.activeFloraSeason = 0;
     this.wildlifeTex = [
       this.atelier.makeWildlifeTexture(0),
       this.atelier.makeWildlifeTexture(1),
@@ -286,15 +287,15 @@ export class DriftRenderer3D {
   }
 
   _initLightingAndSky() {
-    this.hemiLight = new THREE.HemisphereLight(0xd9f2f7, 0x5c7d63, 0.95);
+    this.hemiLight = new THREE.HemisphereLight(0xe4f5fa, 0x6b8c66, 1.18);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff1d2, 2.05);
+    this.sunLight = new THREE.DirectionalLight(0xfff1d2, 1.85);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 2;
     this.sunLight.shadow.camera.far = 260;
-    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.bias = -0.0004;
     this.sunLight.shadow.normalBias = 0.03;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
@@ -365,11 +366,9 @@ export class DriftRenderer3D {
     geo.setIndex(new THREE.BufferAttribute(indices, 1));
     this.terrainGeo = geo;
 
-    const terMat = new THREE.MeshStandardMaterial({
+    const terMat = new THREE.MeshLambertMaterial({
       vertexColors: true,
       map: this.paperTex,
-      roughness: 0.94,
-      metalness: 0.0,
     });
     this.terrainMesh = new THREE.Mesh(geo, terMat);
     this.terrainMesh.receiveShadow = true;
@@ -428,65 +427,137 @@ export class DriftRenderer3D {
     this.scene.add(this.waterMesh);
   }
 
+  _getSeasonFloraTextures(season) {
+    const s = (season === 3 || season === 4) ? season : 1;
+    const hit = this.floraTexBySeason.get(s);
+    if (hit) return hit;
+    const pack = {
+      grass: this.atelier.makeGrassTuftTexture(s),
+      oak: this.atelier.makeTreeTexture(0, s),
+      pine: this.atelier.makeTreeTexture(1, s),
+      fruit: this.atelier.makeTreeTexture(2, s),
+      shrub: this.atelier.makeTreeTexture(3, s),
+      oakCap: this.atelier.makeTreeCrownCapTexture(0, s),
+      pineCap: this.atelier.makeTreeCrownCapTexture(1, s),
+      fruitCap: this.atelier.makeTreeCrownCapTexture(2, s),
+    };
+    this.floraTexBySeason.set(s, pack);
+    return pack;
+  }
+
+  _makeCrossedVerticalGeo(width, height, yBase = 0) {
+    const g1 = new THREE.PlaneGeometry(width, height);
+    g1.translate(0, yBase + height * 0.5, 0);
+    const g2 = g1.clone().rotateY(Math.PI * 0.5);
+    const p1 = g1.attributes.position.array, p2 = g2.attributes.position.array;
+    const n1 = g1.attributes.normal.array, n2 = g2.attributes.normal.array;
+    const u1 = g1.attributes.uv.array, u2 = g2.attributes.uv.array;
+    const pos = new Float32Array(p1.length + p2.length);
+    pos.set(p1, 0); pos.set(p2, p1.length);
+    const norm = new Float32Array(n1.length + n2.length);
+    norm.set(n1, 0); norm.set(n2, n1.length);
+    const uv = new Float32Array(u1.length + u2.length);
+    uv.set(u1, 0); uv.set(u2, u1.length);
+    const i1 = g1.index.array;
+    const vOff = g1.attributes.position.count;
+    const idx = new Uint16Array(i1.length * 2);
+    idx.set(i1, 0);
+    for (let i = 0; i < i1.length; i++) idx[i1.length + i] = i1[i] + vOff;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    g1.dispose(); g2.dispose();
+    return geo;
+  }
+
+  _makeAlphaInstancedMesh(geo, map, count, castShadow = true, receiveShadow = true) {
+    const mat = new THREE.MeshLambertMaterial({
+      map,
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.InstancedMesh(geo, mat, count);
+    mesh.castShadow = castShadow;
+    mesh.receiveShadow = receiveShadow;
+    if (castShadow) {
+      mesh.customDepthMaterial = new THREE.MeshDepthMaterial({
+        depthPacking: THREE.RGBADepthPacking,
+        map,
+        alphaTest: 0.42,
+      });
+    }
+    return mesh;
+  }
+
+  _applyFloraSeasonTextures(season) {
+    const s = (season === 3 || season === 4) ? season : 1;
+    if (this.activeFloraSeason === s) return;
+    this.activeFloraSeason = s;
+    const pack = this._getSeasonFloraTextures(s);
+    const pairs = [
+      [this.grassMesh, pack.grass],
+      [this.oakTreeMesh, pack.oak],
+      [this.oakCapMesh, pack.oakCap],
+      [this.pineTreeMesh, pack.pine],
+      [this.pineCapMesh, pack.pineCap],
+      [this.fruitTreeMesh, pack.fruit],
+      [this.fruitCapMesh, pack.fruitCap],
+      [this.shrubMesh, pack.shrub],
+    ];
+    for (const [mesh, tex] of pairs) {
+      mesh.material.map = tex;
+      mesh.material.needsUpdate = true;
+      if (mesh.customDepthMaterial) {
+        mesh.customDepthMaterial.map = tex;
+        mesh.customDepthMaterial.needsUpdate = true;
+      }
+    }
+  }
+
   _initFloraPools() {
     this.floraGroup = new THREE.Group();
     this.scene.add(this.floraGroup);
 
-    const trunkGeo = new THREE.CylinderGeometry(0.08, 0.14, 1.0, 6);
-    trunkGeo.translate(0, 0.5, 0);
-    this.trunkMesh = new THREE.InstancedMesh(
-      trunkGeo,
+    const pack = this._getSeasonFloraTextures(1);
+    this.activeFloraSeason = 1;
+
+    const treeCardGeo = this._makeCrossedVerticalGeo(2.2, 2.5, -0.06);
+    const oakCapGeo = new THREE.PlaneGeometry(1.85, 1.85);
+    oakCapGeo.rotateX(-Math.PI * 0.5);
+    oakCapGeo.translate(0, 1.62, 0);
+    const pineCapGeo = new THREE.PlaneGeometry(1.18, 1.18);
+    pineCapGeo.rotateX(-Math.PI * 0.5);
+    pineCapGeo.translate(0, 1.24, 0);
+    const shrubCardGeo = this._makeCrossedVerticalGeo(1.05, 0.92, -0.04);
+    const tuftGeo = this._makeCrossedVerticalGeo(0.72, 0.44, -0.03);
+
+    this.oakTreeMesh = this._makeAlphaInstancedMesh(treeCardGeo, pack.oak, 1400, true, true);
+    this.oakCapMesh = this._makeAlphaInstancedMesh(oakCapGeo, pack.oakCap, 1400, true, true);
+    this.pineTreeMesh = this._makeAlphaInstancedMesh(treeCardGeo, pack.pine, 1200, true, true);
+    this.pineCapMesh = this._makeAlphaInstancedMesh(pineCapGeo, pack.pineCap, 1200, true, true);
+    this.fruitTreeMesh = this._makeAlphaInstancedMesh(treeCardGeo, pack.fruit, 800, true, true);
+    this.fruitCapMesh = this._makeAlphaInstancedMesh(oakCapGeo, pack.fruitCap, 800, true, true);
+    this.shrubMesh = this._makeAlphaInstancedMesh(shrubCardGeo, pack.shrub, 1000, true, true);
+    this.grassMesh = this._makeAlphaInstancedMesh(tuftGeo, pack.grass, 5600, false, true);
+
+    this.boulderMesh = new THREE.InstancedMesh(
+      new THREE.DodecahedronGeometry(0.42, 0),
       new THREE.MeshLambertMaterial({ color: 0xffffff }),
-      1800
+      450
     );
-    this.trunkMesh.castShadow = true;
-    this.trunkMesh.receiveShadow = true;
-    this.floraGroup.add(this.trunkMesh);
+    this.boulderMesh.castShadow = true;
+    this.boulderMesh.receiveShadow = true;
 
-    const puffGeo = new THREE.IcosahedronGeometry(0.55, 1);
-    this.puffMesh = new THREE.InstancedMesh(
-      puffGeo,
-      new THREE.MeshLambertMaterial({ color: 0xffffff }),
-      4800
+    this.floraGroup.add(
+      this.oakTreeMesh, this.oakCapMesh,
+      this.pineTreeMesh, this.pineCapMesh,
+      this.fruitTreeMesh, this.fruitCapMesh,
+      this.shrubMesh, this.grassMesh, this.boulderMesh
     );
-    this.puffMesh.castShadow = true;
-    this.puffMesh.receiveShadow = true;
-    this.floraGroup.add(this.puffMesh);
 
-    // Crossed watercolor grass & wildflower tuft cards for HD-2D ground richness
-    const g1 = new THREE.PlaneGeometry(0.85, 0.65);
-    g1.translate(0, 0.30, 0);
-    const g2 = g1.clone().rotateY(Math.PI * 0.5);
-    const tuftPos = new Float32Array(g1.attributes.position.array.length + g2.attributes.position.array.length);
-    tuftPos.set(g1.attributes.position.array, 0);
-    tuftPos.set(g2.attributes.position.array, g1.attributes.position.array.length);
-    const tuftUv = new Float32Array(g1.attributes.uv.array.length + g2.attributes.uv.array.length);
-    tuftUv.set(g1.attributes.uv.array, 0);
-    tuftUv.set(g2.attributes.uv.array, g1.attributes.uv.array.length);
-    const tuftNorm = new Float32Array(g1.attributes.normal.array.length + g2.attributes.normal.array.length);
-    tuftNorm.set(g1.attributes.normal.array, 0);
-    tuftNorm.set(g2.attributes.normal.array, g1.attributes.normal.array.length);
-    const idx1 = g1.index.array;
-    const vOff = g1.attributes.position.count;
-    const tuftIdx = new Uint16Array(idx1.length * 2);
-    tuftIdx.set(idx1, 0);
-    for (let i = 0; i < idx1.length; i++) tuftIdx[idx1.length + i] = idx1[i] + vOff;
-    const tuftGeo = new THREE.BufferGeometry();
-    tuftGeo.setAttribute('position', new THREE.BufferAttribute(tuftPos, 3));
-    tuftGeo.setAttribute('normal', new THREE.BufferAttribute(tuftNorm, 3));
-    tuftGeo.setAttribute('uv', new THREE.BufferAttribute(tuftUv, 2));
-    tuftGeo.setIndex(new THREE.BufferAttribute(tuftIdx, 1));
-
-    this.grassMat = new THREE.MeshLambertMaterial({
-      map: this.grassTex,
-      alphaTest: 0.42,
-      side: THREE.DoubleSide,
-    });
-    this.grassMesh = new THREE.InstancedMesh(tuftGeo, this.grassMat, 2600);
-    this.grassMesh.receiveShadow = true;
-    this.grassMesh.castShadow = false;
-    this.floraGroup.add(this.grassMesh);
-
+    this.floraClearMask = new Uint8Array(DRIFT_GRID * DRIFT_GRID);
     this.dummy = new THREE.Object3D();
     this.tmpCol = new THREE.Color();
   }
@@ -515,12 +586,19 @@ export class DriftRenderer3D {
     this.focusHalo.visible = false;
     this.scene.add(this.focusHalo);
 
-    // Pooled HD-2D watercolor billboard castaways (up to 640 max, created lazily)
+    // Pooled HD-2D watercolor billboard castaways (separate R/L UV-mirrored geometries avoid negative scale!)
     this.agentGroup = new THREE.Group();
     this.scene.add(this.agentGroup);
-    this.agentGeo = new THREE.PlaneGeometry(1.18, 1.18);
-    this.agentGeo.translate(0, 0.56, 0);
-    this.shadowGeo = new THREE.PlaneGeometry(0.76, 0.76);
+    this.agentGeoR = new THREE.PlaneGeometry(1.36, 1.36);
+    this.agentGeoR.translate(0, 0.64, 0);
+    this.agentGeoL = this.agentGeoR.clone();
+    const uvAttr = this.agentGeoL.attributes.uv;
+    for (let i = 0; i < uvAttr.count; i++) {
+      uvAttr.setX(i, 1.0 - uvAttr.getX(i));
+    }
+    uvAttr.needsUpdate = true;
+
+    this.shadowGeo = new THREE.PlaneGeometry(0.84, 0.84);
     this.shadowGeo.rotateX(-Math.PI * 0.5);
     this.shadowMat = new THREE.MeshBasicMaterial({
       map: this.shadowDiscTex,
@@ -664,7 +742,7 @@ export class DriftRenderer3D {
       depthPacking: THREE.RGBADepthPacking,
       alphaTest: 0.44,
     });
-    const mesh = new THREE.Mesh(this.agentGeo, mat);
+    const mesh = new THREE.Mesh(this.agentGeoR, mat);
     mesh.castShadow = true;
     mesh.receiveShadow = false;
     mesh.customDepthMaterial = depthMat;
@@ -784,13 +862,18 @@ export class DriftRenderer3D {
           if (autumn > 0) { r += 0.12; g -= 0.04; b -= 0.05; }
           if (winter > 0) { r = r * 0.75 + 0.18; g = g * 0.78 + 0.18; b = b * 0.82 + 0.20; }
         }
-        if (elev >= 0.16 && fw > 0.74) {
-          r = 0.28; g = 0.78; b = 0.87;
+        if (elev >= 0.16 && fw > 0.94) {
+          r = 0.24; g = 0.72; b = 0.76;
+        } else if (elev >= 0.16 && fw > 0.84) {
+          const mt = (fw - 0.84) / 0.10;
+          r = r * (1 - mt * 0.45) + 0.22 * (mt * 0.45);
+          g = g * (1 - mt * 0.45) + 0.58 * (mt * 0.45);
+          b = b * (1 - mt * 0.45) + 0.44 * (mt * 0.45);
         } else if (elev >= 0.16 && fw > 0.42) {
-          const wt = Math.min(0.28, (fw - 0.42) * 0.55);
-          r = r * (1 - wt) + 0.24 * wt;
-          g = g * (1 - wt) + 0.64 * wt;
-          b = b * (1 - wt) + 0.44 * wt;
+          const wt = Math.min(0.24, (fw - 0.42) * 0.42);
+          r = r * (1 - wt) + 0.25 * wt;
+          g = g * (1 - wt) + 0.60 * wt;
+          b = b * (1 - wt) + 0.28 * wt;
         }
         if (scar > 0.01) {
           const st = Math.min(0.68, scar * 0.7);
@@ -813,14 +896,78 @@ export class DriftRenderer3D {
     this.heightTex.needsUpdate = true;
   }
 
-  updateFlora(tiles, season = 1) {
+  updateFlora(tiles, season = 1, structs = null, structCount = 0) {
+    this._applyFloraSeasonTextures(season);
     const n = DRIFT_GRID;
     const d = this.dummy;
     const c = this.tmpCol;
-    let ti = 0, pi = 0, gi = 0;
+    const mask = this.floraClearMask;
+    mask.fill(0);
 
-    for (let y = 1; y < n - 1; y += 2) {
-      for (let x = 1; x < n - 1; x += 2) {
+    // Mark clearance zones around structures (bit 1: grass/boulder 1.2 tiles, bit 2: trees 2.6 tiles)
+    if (structs && structCount > 0) {
+      for (let i = 0; i < structCount; i++) {
+        const o = i * STRUCT_STRIDE;
+        const sx = structs[o + ST_X];
+        const sy = structs[o + ST_Y];
+        const x0 = Math.max(0, Math.floor(sx - 3));
+        const x1 = Math.min(n - 1, Math.ceil(sx + 3));
+        const y0 = Math.max(0, Math.floor(sy - 3));
+        const y1 = Math.min(n - 1, Math.ceil(sy + 3));
+        for (let gy = y0; gy <= y1; gy++) {
+          const dy = gy - sy;
+          for (let gx = x0; gx <= x1; gx++) {
+            const dx = gx - sx;
+            const d2 = dx * dx + dy * dy;
+            if (d2 <= 6.76) { // 2.6^2
+              const idx = gy * n + gx;
+              mask[idx] |= 2;
+              if (d2 <= 1.44) mask[idx] |= 1; // 1.2^2
+            }
+          }
+        }
+      }
+    }
+
+    // 1. Lush meadow grass & wildflower tufts (stride = 1, organic cluster ~55%)
+    let gi = 0;
+    const maxGrass = this.grassMesh.instanceMatrix.count;
+    for (let y = 1; y < n - 1 && gi < maxGrass; y++) {
+      for (let x = 1; x < n - 1 && gi < maxGrass; x++) {
+        const ci = y * n + x;
+        if ((mask[ci] & 1) !== 0) continue;
+        const tb = ci * TILE_STRIDE;
+        const elev = tiles[tb];
+        if (elev < 0.21 || elev >= 0.52) continue;
+        const fw = tiles[tb + 2];
+        if (fw > 0.86) continue;
+        const hSeed = (x * 73 + y * 139) % 97;
+        const patch = Math.sin(x * 0.27 + y * 0.31) * 0.5 + 0.5;
+        if (hSeed > 36 + patch * 38) continue;
+
+        const wy = (elev - 0.12) * 11.5;
+        const jx = ((x * 37 + y * 17) % 10 - 5) * 0.085;
+        const jz = ((x * 13 + y * 29) % 10 - 5) * 0.085;
+        const gs = 0.78 + ((hSeed % 11) / 10) * 0.52;
+        d.position.set(x + jx, wy - 0.03, y + jz);
+        d.rotation.set(0, hSeed * 0.73, 0);
+        d.scale.set(gs, gs * (0.90 + fw * 0.22), gs);
+        d.updateMatrix();
+        this.grassMesh.setMatrixAt(gi, d.matrix);
+        gi++;
+      }
+    }
+
+    // 2. Hand-painted watercolor trees, shrubs, and mossy boulders (natural stride = 3 groves)
+    let oi = 0, pi = 0, fi = 0, si = 0, bi = 0;
+    const maxOak = this.oakTreeMesh.instanceMatrix.count;
+    const maxPine = this.pineTreeMesh.instanceMatrix.count;
+    const maxFruit = this.fruitTreeMesh.instanceMatrix.count;
+    const maxShrub = this.shrubMesh.instanceMatrix.count;
+    const maxBoulder = this.boulderMesh.instanceMatrix.count;
+
+    for (let y = 2; y < n - 2; y += 3) {
+      for (let x = 2; x < n - 2; x += 3) {
         const ci = y * n + x;
         const tb = ci * TILE_STRIDE;
         const elev = tiles[tb];
@@ -831,107 +978,94 @@ export class DriftRenderer3D {
         const timber = tiles[tb + 4];
         const herb = tiles[tb + 5];
         const hSeed = (x * 73 + y * 139) % 97;
-        const jx = ((x * 37 + y * 17) % 10 - 5) * 0.12;
-        const jz = ((x * 13 + y * 29) % 10 - 5) * 0.12;
+        const jx = (((x * 37 + y * 17) % 19) - 9) * 0.095;
+        const jz = (((x * 13 + y * 29) % 19) - 9) * 0.095;
 
-        // Swaying meadow grass & wildflower cards across fertile grass
-        if (elev >= 0.21 && elev < 0.52 && gi < this.grassMesh.instanceMatrix.count && hSeed < 56) {
-          d.position.set(x + jx, wy - 0.04, y + jz);
-          d.rotation.set(0, hSeed * 0.7, 0);
-          const gs = 0.65 + (hSeed % 5) * 0.14;
-          d.scale.set(gs, gs * (0.85 + fw * 0.35), gs);
-          d.updateMatrix();
-          this.grassMesh.setMatrixAt(gi, d.matrix);
-          gi++;
-        }
+        const tx = Math.max(0, Math.min(n - 1, Math.round(x + jx)));
+        const tz = Math.max(0, Math.min(n - 1, Math.round(y + jz)));
+        const tci = tz * n + tx;
+        const tElev = tiles[tci * TILE_STRIDE];
+        if (tElev < 0.165) continue;
+        const twy = (tElev - 0.12) * 11.5;
 
-        if ((elev < 0.21 && hSeed < 9) || (fw > 0.72 && hSeed < 18)) {
-          if (pi < 4799) {
-            const rs = 0.34 + (hSeed % 5) * 0.07;
-            d.position.set(x + jx, wy + 0.04, y + jz);
-            d.rotation.set(0.2, hSeed * 0.5, 0.1);
+        if ((tElev < 0.21 && hSeed < 14) || (fw > 0.85 && hSeed < 28)) {
+          if ((mask[tci] & 1) === 0 && bi < maxBoulder) {
+            const rs = 0.62 + (hSeed % 5) * 0.14;
+            d.position.set(x + jx, twy + 0.04, y + jz);
+            d.rotation.set(0.18, hSeed * 0.5, 0.12);
             d.scale.set(rs * 1.25, rs * 0.72, rs);
             d.updateMatrix();
-            this.puffMesh.setMatrixAt(pi, d.matrix);
-            this.puffMesh.setColorAt(pi, c.setRGB(0.62, 0.63, 0.57));
-            pi++;
+            this.boulderMesh.setMatrixAt(bi, d.matrix);
+            const shade = 0.56 + (hSeed % 4) * 0.04;
+            this.boulderMesh.setColorAt(bi, c.setRGB(shade, shade + 0.02, shade - 0.03));
+            bi++;
           }
           continue;
         }
-        if (elev < 0.19) continue;
+        if (tElev < 0.20 || (mask[tci] & 2) !== 0) continue;
 
-        if (timber > 0.34 && ti < 1798 && pi < 4794) {
-          const h = 0.85 + timber * 0.95;
-          const cr = 0.78 + timber * 0.35;
-          d.position.set(x + jx, wy, y + jz);
-          d.rotation.set(0, hSeed * 0.2, 0);
-          d.scale.set(1.0, h * 0.88, 1.0);
-          d.updateMatrix();
-          this.trunkMesh.setMatrixAt(ti, d.matrix);
-          this.trunkMesh.setColorAt(ti, c.setHex(0x6e4e34));
-          ti++;
-
-          const leafDark = season === 3 ? 0xb56d38 : season === 4 ? 0x5c7c68 : 0x2f743f;
-          const leafMid = season === 3 ? 0xd9923b : season === 4 ? 0x769482 : 0x459648;
-          const leafTop = season === 3 ? 0xf0be54 : season === 4 ? 0x9ab0a0 : 0x6ec052;
-          const puffs = [
-            [0, h * 0.76, 0, cr * 1.06, cr * 0.74, leafDark],
-            [0.14, h * 1.06, -0.09, cr * 0.86, cr * 0.70, leafMid],
-            [-0.10, h * 1.32, 0.08, cr * 0.58, cr * 0.50, leafTop],
-          ];
-          for (const [ox, oy, oz, sx, sy, hex] of puffs) {
-            d.position.set(x + jx + ox, wy + oy, y + jz + oz);
-            d.rotation.set(0, hSeed * 0.4, 0);
-            d.scale.set(sx, sy, sx);
+        if (timber > 0.34) {
+          const sc = 0.90 + timber * 0.52;
+          const rotY = hSeed * 0.41;
+          const isPine = tElev > 0.40 || (hSeed % 3 === 0);
+          if (isPine && pi < maxPine) {
+            d.position.set(x + jx, twy - 0.05, y + jz);
+            d.rotation.set(0, rotY, 0);
+            d.scale.set(sc * 0.90, sc * 1.14, sc * 0.90);
             d.updateMatrix();
-            this.puffMesh.setMatrixAt(pi, d.matrix);
-            this.puffMesh.setColorAt(pi, c.setHex(hex));
+            this.pineTreeMesh.setMatrixAt(pi, d.matrix);
+            this.pineCapMesh.setMatrixAt(pi, d.matrix);
             pi++;
-          }
-        } else if (fruit > 0.36 && ti < 1798 && pi < 4794) {
-          const h = 0.70 + fruit * 0.55;
-          d.position.set(x - jx, wy, y - jz);
-          d.rotation.set(0, hSeed * 0.3, 0);
-          d.scale.set(0.85, h * 0.86, 0.85);
-          d.updateMatrix();
-          this.trunkMesh.setMatrixAt(ti, d.matrix);
-          this.trunkMesh.setColorAt(ti, c.setHex(0x805a3a));
-          ti++;
-
-          d.position.set(x - jx, wy + h * 0.88, y - jz);
-          d.scale.set(0.84, 0.62, 0.80);
-          d.updateMatrix();
-          this.puffMesh.setMatrixAt(pi, d.matrix);
-          this.puffMesh.setColorAt(pi, c.setHex(0x5aa646));
-          pi++;
-
-          if (fruit > 0.56) {
-            d.position.set(x - jx + 0.25, wy + h * 0.78, y - jz + 0.16);
-            d.scale.set(0.18, 0.18, 0.18);
+          } else if (oi < maxOak) {
+            d.position.set(x + jx, twy - 0.05, y + jz);
+            d.rotation.set(0, rotY, 0);
+            d.scale.set(sc * 1.08, sc * 0.98, sc * 1.08);
             d.updateMatrix();
-            this.puffMesh.setMatrixAt(pi, d.matrix);
-            this.puffMesh.setColorAt(pi, c.setHex(0xf28246));
-            pi++;
+            this.oakTreeMesh.setMatrixAt(oi, d.matrix);
+            this.oakCapMesh.setMatrixAt(oi, d.matrix);
+            oi++;
           }
-        } else if (herb > 0.42 && pi < 4796) {
-          d.position.set(x + jx, wy + 0.12, y + jz);
-          d.scale.set(0.36, 0.24, 0.36);
+        } else if (fruit > 0.36 && fi < maxFruit) {
+          const sc = 0.84 + fruit * 0.38;
+          d.position.set(x + jx, twy - 0.05, y + jz);
+          d.rotation.set(0, hSeed * 0.57, 0);
+          d.scale.set(sc * 0.94, sc * 0.90, sc * 0.94);
           d.updateMatrix();
-          this.puffMesh.setMatrixAt(pi, d.matrix);
-          this.puffMesh.setColorAt(pi, c.setHex(0x4cb08a));
-          pi++;
+          this.fruitTreeMesh.setMatrixAt(fi, d.matrix);
+          this.fruitCapMesh.setMatrixAt(fi, d.matrix);
+          fi++;
+        } else if (herb > 0.42 && si < maxShrub) {
+          const sc = 0.78 + herb * 0.42;
+          d.position.set(x + jx, twy - 0.03, y + jz);
+          d.rotation.set(0, hSeed * 0.63, 0);
+          d.scale.set(sc, sc * 0.92, sc);
+          d.updateMatrix();
+          this.shrubMesh.setMatrixAt(si, d.matrix);
+          si++;
         }
       }
     }
 
-    this.trunkMesh.count = ti;
-    this.puffMesh.count = pi;
+    this.oakTreeMesh.count = oi;
+    this.oakCapMesh.count = oi;
+    this.pineTreeMesh.count = pi;
+    this.pineCapMesh.count = pi;
+    this.fruitTreeMesh.count = fi;
+    this.fruitCapMesh.count = fi;
+    this.shrubMesh.count = si;
     this.grassMesh.count = gi;
-    this.trunkMesh.instanceMatrix.needsUpdate = true;
-    this.puffMesh.instanceMatrix.needsUpdate = true;
+    this.boulderMesh.count = bi;
+
+    this.oakTreeMesh.instanceMatrix.needsUpdate = true;
+    this.oakCapMesh.instanceMatrix.needsUpdate = true;
+    this.pineTreeMesh.instanceMatrix.needsUpdate = true;
+    this.pineCapMesh.instanceMatrix.needsUpdate = true;
+    this.fruitTreeMesh.instanceMatrix.needsUpdate = true;
+    this.fruitCapMesh.instanceMatrix.needsUpdate = true;
+    this.shrubMesh.instanceMatrix.needsUpdate = true;
     this.grassMesh.instanceMatrix.needsUpdate = true;
-    if (this.trunkMesh.instanceColor) this.trunkMesh.instanceColor.needsUpdate = true;
-    if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
+    this.boulderMesh.instanceMatrix.needsUpdate = true;
+    if (this.boulderMesh.instanceColor) this.boulderMesh.instanceColor.needsUpdate = true;
   }
 
   setMode(mode) {
@@ -943,8 +1077,8 @@ export class DriftRenderer3D {
       this.desiredPitch = 0.58;
     } else {
       this.followFocus = true;
-      this.desiredDistance = 13.5;
-      this.desiredPitch = 0.40;
+      this.desiredDistance = 11.8;
+      this.desiredPitch = 0.30;
     }
   }
 
@@ -953,14 +1087,14 @@ export class DriftRenderer3D {
     this.followFocus = false;
     this.desiredTarget.set(cx, 1.4, cy);
     this.desiredDistance = 32.0;
-    this.desiredPitch = 0.48;
+    this.desiredPitch = 0.44;
   }
 
-  focusResident(distance = 13.5) {
+  focusResident(distance = 11.8) {
     this.mode = 'closeup';
     this.followFocus = true;
     this.desiredDistance = distance;
-    this.desiredPitch = 0.40;
+    this.desiredPitch = 0.30;
   }
 
   addRipple(gx, gz, color) {
@@ -968,8 +1102,8 @@ export class DriftRenderer3D {
   }
 
   addBubble(bubble) {
-    this.bubbles.push({ ...bubble, age: 0 });
-    if (this.bubbles.length > 4) this.bubbles.shift();
+    // Keep only 1 calm moment visible at a time so speech bubbles never stack unreadably
+    this.bubbles = [{ ...bubble, age: 0 }];
   }
 
   projectToScreen(wx, wy, wz) {
@@ -1067,9 +1201,9 @@ export class DriftRenderer3D {
     const twilight = Math.max(0, 1 - Math.abs(hr - 18.0) / 1.8) + Math.max(0, 1 - Math.abs(hr - 6.0) / 1.6);
     const twClamped = Math.min(1, twilight);
 
-    // Follow companion smoothly
+    // Follow companion smoothly (slightly raised target frames sky, cumulus clouds, meadow & full body)
     if (this.followFocus && focus[F_ACTIVE] > 0.5) {
-      this.desiredTarget.set(focus[F_FX], focus[F_WY] + 0.65, focus[F_FY]);
+      this.desiredTarget.set(focus[F_FX], focus[F_WY] + 0.92, focus[F_FY]);
     }
     const camEase = Math.min(1, dtSec * 5.2);
     this.target.lerp(this.desiredTarget, camEase);
@@ -1117,19 +1251,19 @@ export class DriftRenderer3D {
     this.sunLight.target.position.copy(this.target);
 
     const stormDim = weather === 3 ? 0.52 : weather === 2 ? 0.72 : 1.0;
-    this.sunLight.intensity = (night > 0.6 ? 0.55 : (2.15 - twClamped * 0.45)) * stormDim;
+    this.sunLight.intensity = (night > 0.6 ? 0.55 : (1.85 - twClamped * 0.35)) * stormDim;
     this.sunLight.color.setRGB(
       night > 0.6 ? 0.58 : 1.0,
       night > 0.6 ? 0.70 : 0.94 - twClamped * 0.22,
       night > 0.6 ? 0.96 : 0.80 - twClamped * 0.34
     );
-    this.hemiLight.intensity = (night > 0.6 ? 0.45 : 0.96) * (weather === 3 ? 0.75 : 1.0);
+    this.hemiLight.intensity = (night > 0.6 ? 0.45 : 1.18) * (weather === 3 ? 0.75 : 1.0);
     this.fog.color.setRGB(
       night > 0.6 ? 0.08 : 0.78 + twClamped * 0.16,
       night > 0.6 ? 0.15 : 0.91 - twClamped * 0.18,
       night > 0.6 ? 0.26 : 0.92 - twClamped * 0.32
     );
-    this.fog.density = weather === 1 ? 0.0085 : this.distance < 40 ? 0.0038 : 0.0018;
+    this.fog.density = weather === 1 ? 0.0080 : this.distance < 40 ? 0.0024 : 0.0014;
 
     // Gentle sway tint on meadow grass
     this.skyMesh.position.copy(this.camera.position);
@@ -1284,10 +1418,11 @@ export class DriftRenderer3D {
 
       const sizeMul = stage === 0 ? 0.65 : stage === 1 ? 0.85 : stage === 2 ? 0.96 : 1.12;
       const bob = state === 0 ? Math.abs(Math.sin(walkPhase * 1.5)) * 0.05 : 0;
+      const targetGeo = dirX >= 0 ? this.agentGeoR : this.agentGeoL;
+      if (node.mesh.geometry !== targetGeo) node.mesh.geometry = targetGeo;
       node.mesh.visible = true;
       node.mesh.position.set(fx, wy + bob, fy);
-      node.mesh.scale.set(dirX * sizeMul, sizeMul, sizeMul);
-      node.mesh.lookAt(this.camera.position.x, wy + bob, this.camera.position.z);
+      node.mesh.scale.setScalar(sizeMul);
       // Keep upright cylindrical billboard facing camera
       const dxC = this.camera.position.x - fx;
       const dzC = this.camera.position.z - fy;
@@ -1433,46 +1568,80 @@ export class DriftRenderer3D {
       }
     }
 
-    // Soft floating watercolor speech bubbles above castaways
+    // Soft floating watercolor speech bubbles above castaways (never overlapping)
     const { agents, agentCount } = snapshot;
+    const findScreenAnchor = (agentId) => {
+      for (let k = 0; k < agentCount; k++) {
+        const o = k * AGENT_STRIDE;
+        if (Math.round(agents[o + AG_ID]) !== agentId) continue;
+        return this.projectToScreen(agents[o + AG_FX], agents[o + AG_WY] + 1.82, agents[o + AG_FY]);
+      }
+      return null;
+    };
+    const drawBubbleAt = (p, txt, dyOff, fade) => {
+      if (!p || !txt) return;
+      const short = txt.length > 26 ? txt.slice(0, 25) + '…' : txt;
+      ctx.save();
+      ctx.globalAlpha = fade;
+      ctx.font = '500 12px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+      const tw = Math.min(280, ctx.measureText(short).width + 24);
+      const bx = Math.max(12, Math.min(w - tw - 12, p[0] - tw * 0.5));
+      const by = Math.max(54, p[1] - 34 - dyOff);
+      const tx = Math.max(bx + 14, Math.min(bx + tw - 14, p[0]));
+
+      ctx.shadowColor = 'rgba(28, 22, 16, 0.20)';
+      ctx.shadowBlur = 8;
+      ctx.shadowOffsetY = 2;
+      ctx.fillStyle = 'rgba(252, 246, 232, 0.92)';
+      ctx.strokeStyle = 'rgba(92, 68, 52, 0.34)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, tw, 28, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      // Subtle pointer tail on the lower bubble only
+      if (dyOff === 0) {
+        ctx.shadowColor = 'transparent';
+        ctx.beginPath();
+        ctx.moveTo(tx - 5, by + 27);
+        ctx.lineTo(tx, by + 34);
+        ctx.lineTo(tx + 5, by + 27);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(tx - 5, by + 27.5);
+        ctx.lineTo(tx, by + 34);
+        ctx.lineTo(tx + 5, by + 27.5);
+        ctx.stroke();
+      }
+
+      ctx.shadowColor = 'transparent';
+      ctx.fillStyle = '#33261f';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(short, bx + tw * 0.5, by + 14.5, tw - 16);
+      ctx.restore();
+    };
+
     for (let i = this.bubbles.length - 1; i >= 0; i--) {
       const b = this.bubbles[i];
       b.age += dtSec;
       if (b.age >= b.ttl) { this.bubbles.splice(i, 1); continue; }
       const fade = b.age < 0.3 ? b.age / 0.3 : b.age > b.ttl - 0.7 ? (b.ttl - b.age) / 0.7 : 1;
-      const drawOne = (agentId, txt, dyOff) => {
-        for (let k = 0; k < agentCount; k++) {
-          const o = k * AGENT_STRIDE;
-          if (Math.round(agents[o + AG_ID]) !== agentId) continue;
-          const p = this.projectToScreen(agents[o + AG_FX], agents[o + AG_WY] + 1.55, agents[o + AG_FY]);
-          if (!p) break;
-          const short = txt.length > 26 ? txt.slice(0, 25) + '…' : txt;
-          ctx.save();
-          ctx.globalAlpha = fade;
-          ctx.font = '500 12px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
-          const tw = Math.min(280, ctx.measureText(short).width + 24);
-          const bx = Math.max(12, Math.min(w - tw - 12, p[0] - tw * 0.5));
-          const by = Math.max(54, p[1] - 32 - dyOff);
-          ctx.fillStyle = 'rgba(252, 246, 232, 0.90)';
-          ctx.strokeStyle = 'rgba(92, 68, 52, 0.34)';
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.roundRect(bx, by, tw, 28, 12);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = '#33261f';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(short, bx + tw * 0.5, by + 14.5, tw - 16);
-          ctx.restore();
-          break;
-        }
-      };
       if (b.kind === 'direct') {
-        drawOne(b.aId, b.textA, 18);
-        drawOne(b.bId, b.textB, 0);
+        const pA = findScreenAnchor(b.aId);
+        const pB = findScreenAnchor(b.bId);
+        const close = pA && pB && Math.abs(pA[0] - pB[0]) < 150 && Math.abs(pA[1] - pB[1]) < 42;
+        if (close) {
+          drawBubbleAt(pA, b.textA, 36, fade);
+          drawBubbleAt(pB, b.textB, 0, fade);
+        } else {
+          drawBubbleAt(pA, b.textA, 0, fade);
+          drawBubbleAt(pB, b.textB, 0, fade);
+        }
       } else {
-        drawOne(b.aId, b.text, 0);
+        drawBubbleAt(findScreenAnchor(b.aId), b.text, 0, fade);
       }
     }
   }

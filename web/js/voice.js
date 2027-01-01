@@ -122,9 +122,9 @@ function driftTailForProfile(profile, seed) {
     child_f: ['かな。', 'だよ。', 'ね。'],
     child_m: ['だな。', 'かな。', 'さ。'],
     adult_f: ['ね。', 'かな。', 'よ。'],
-    adult_m: ['な。', 'か。', 'だ。'],
+    adult_m: ['な。', 'よ。', 'さ。'],
     elder_f: ['ねえ。', 'もんさ。', 'よ。'],
-    elder_m: ['のう。', 'もんよ。', 'か。'],
+    elder_m: ['のう。', 'もんよ。', 'かな。'],
   };
   const pool = tails[profile] || tails.adult_m;
   return pool[Math.abs(seed) % pool.length];
@@ -138,7 +138,18 @@ function driftCleanJoin(base, tail) {
   let b = String(base || '').trim();
   b = b.replace(/[。、！？」]+$/g, '');
   if (!b) return tail;
-  if (/[よねなさかぞわだの]$/.test(b) || b.endsWith('もん') || b.endsWith('よう')) return `${b}。`;
+  if (/[よねなさかぞわだの]$/.test(b) || /(もん|よう|くれ|ろ|なきゃ|ないと|ありがとう|いい|ない)$/.test(b)) {
+    return `${b}。`;
+  }
+  if (b.endsWith('い')) {
+    return /^[なねよの]/.test(tail) ? `${b}${tail}` : `${b}。`;
+  }
+  if (/[るたうくすむぶぐぬ]$/.test(b)) {
+    if (['な。', 'ね。', 'よ。', 'ねえ。', 'のう。', 'かな。'].includes(tail)) {
+      return `${b}${tail}`;
+    }
+    return `${b}。`;
+  }
   return `${b}${tail}`;
 }
 

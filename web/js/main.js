@@ -24,6 +24,11 @@ import { saveWorldToStorage, loadWorldFromStorage, clearWorldStorage } from './s
 
 const $ = (id) => document.getElementById(id);
 
+const SVG_SOUND_ON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>';
+const SVG_SOUND_OFF = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>';
+const SVG_VIEW_OVERVIEW = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 14.5c2.2-1.4 4.8-1.4 7 0s4.8 1.4 7 0a8.5 8.5 0 0 0 2.8-2.2"/><path d="M10.5 11.5l1.5-4 1.5 4"/></svg>';
+const SVG_VIEW_COMPANION = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>';
+
 class DriftAppV3 {
   constructor() {
     this.wasm = null;
@@ -187,7 +192,7 @@ class DriftAppV3 {
     const season = Math.round(snap.telemetry[T_SEASON]) || 1;
     this.lastSeason = season;
     this.renderer.updateTerrain(snap.tiles, snap.islands, season);
-    this.renderer.updateFlora(snap.tiles, season);
+    this.renderer.updateFlora(snap.tiles, season, snap.structs, snap.structCount);
     this.terrainDirty = false;
     this.lastFloraMs = performance.now();
   }
@@ -242,13 +247,14 @@ class DriftAppV3 {
     const btn = $('viewBtn');
     if (!btn) return;
     const isOv = this.renderer.mode === 'overview';
-    btn.textContent = isOv ? '👤' : '🏝';
+    btn.innerHTML = isOv ? SVG_VIEW_COMPANION : SVG_VIEW_OVERVIEW;
     btn.title = isOv ? '住民に寄り添う' : '全景を見る';
+    btn.setAttribute('aria-label', btn.title);
   }
 
   jumpToAgent(id, openSubtitle = false) {
     if (!this.wasm.drift_focus_by_id(this.ptr, id)) return;
-    this.renderer.focusResident(13.5);
+    this.renderer.focusResident(11.8);
     this._syncViewBtn();
     const snap = this._readSnapshot();
     this.dialogue.updateFromState(snap.focus, snap.telemetry, snap.overheard, performance.now(), true);
@@ -399,7 +405,7 @@ class DriftAppV3 {
           btn.addEventListener('click', () => {
             const fid = this.wasm.drift_focus_island_rep(this.ptr, i);
             if (fid) {
-              this.renderer.focusResident(13.5);
+              this.renderer.focusResident(11.8);
             } else {
               const o = i * ISLAND_STRIDE;
               this.renderer.focusIsland(snap.islands[o + ISL_CX], snap.islands[o + ISL_CY]);
@@ -493,7 +499,7 @@ class DriftAppV3 {
       const on = this.audio.toggleMute();
       const b = $('soundBtn');
       if (b) {
-        b.textContent = on ? '🔊' : '🔇';
+        b.innerHTML = on ? SVG_SOUND_ON : SVG_SOUND_OFF;
         b.classList.toggle('active', on);
       }
     });
@@ -509,7 +515,7 @@ class DriftAppV3 {
     const pickNext = (openSub = false) => {
       const id = this.wasm.drift_focus_pick_interesting(this.ptr);
       if (id) {
-        this.renderer.focusResident(13.5);
+        this.renderer.focusResident(11.8);
         this._syncViewBtn();
         this._refreshUi(this._readSnapshot(), performance.now());
         if (openSub) this._setSubtitleOpen(true);
@@ -523,7 +529,7 @@ class DriftAppV3 {
     $('subNextBtn')?.addEventListener('click', () => pickNext(true));
     $('talkBtn')?.addEventListener('click', () => {
       this._setMenuOpen(false);
-      this.renderer.focusResident(13.5);
+      this.renderer.focusResident(11.8);
       this._syncViewBtn();
       this._setSubtitleOpen(true);
     });
@@ -724,7 +730,7 @@ class DriftAppV3 {
     if (this.terrainDirty || curSeason !== this.lastSeason) {
       this._syncTerrainAndFlora(snap);
     } else if (stepped > 0 && nowMs - this.lastFloraMs >= 4000) {
-      this.renderer.updateFlora(snap.tiles, curSeason);
+      this.renderer.updateFlora(snap.tiles, curSeason, snap.structs, snap.structCount);
       this.lastFloraMs = nowMs;
     }
 

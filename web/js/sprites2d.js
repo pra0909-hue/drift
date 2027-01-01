@@ -426,43 +426,209 @@ export class WatercolorSpriteAtelier {
     return tex;
   }
 
-  makeGrassTuftTexture() {
+  makeGrassTuftTexture(season = 1) {
     const cv = document.createElement('canvas');
     cv.width = 128;
     cv.height = 128;
     const ctx = cv.getContext('2d');
-    const ink = 'rgba(34, 62, 34, 0.42)';
+    const ink = season === 3 ? 'rgba(92, 58, 28, 0.34)' : 'rgba(34, 62, 34, 0.34)';
+    const pal = season === 3
+      ? ['#9d7c3d', '#b88f44', '#c9a14e', '#8b6f39', '#d6b05c']
+      : season === 4
+        ? ['#6e8570', '#7e967f', '#92a890', '#5e7360', '#a3b59f']
+        : ['#46843c', '#579c44', '#69b04e', '#3c7234', '#7dc159'];
     const blades = [
-      [26, 126, 16, 62, '#4e8a43'],
-      [44, 126, 38, 42, '#62a44c'],
-      [60, 126, 56, 32, '#73b856'],
-      [74, 126, 82, 46, '#5c9d49'],
-      [92, 126, 108, 66, '#48823e'],
-      [52, 126, 70, 56, '#84c45c'],
+      [18, 126, 4, 68, pal[3], 8],
+      [30, 126, 18, 46, pal[0], 8.5],
+      [44, 126, 36, 26, pal[1], 9],
+      [58, 126, 54, 18, pal[2], 9.5],
+      [70, 126, 76, 28, pal[4], 9],
+      [82, 126, 94, 42, pal[1], 8.5],
+      [96, 126, 114, 58, pal[0], 8],
+      [108, 126, 124, 76, pal[3], 7.5],
+      [52, 126, 68, 44, pal[4], 7.5],
     ];
-    for (const [bx, by, tx, ty, col] of blades) {
+    for (const [bx, by, tx, ty, col, bw] of blades) {
       ctx.beginPath();
-      ctx.moveTo(bx - 7, by);
-      ctx.quadraticCurveTo((bx + tx) * 0.5 - 3, (by + ty) * 0.5, tx, ty);
-      ctx.quadraticCurveTo((bx + tx) * 0.5 + 4, (by + ty) * 0.5, bx + 7, by);
+      ctx.moveTo(bx - bw, by);
+      ctx.quadraticCurveTo((bx + tx) * 0.5 - 4, (by + ty) * 0.5, tx, ty);
+      ctx.quadraticCurveTo((bx + tx) * 0.5 + 5, (by + ty) * 0.5, bx + bw, by);
       ctx.closePath();
       ctx.fillStyle = col;
       ctx.fill();
       ctx.strokeStyle = ink;
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.4;
       ctx.stroke();
     }
-    // tiny storybook wildflowers
-    const flowers = [[40, 50, '#fff7dc'], [83, 56, '#ffd27f'], [62, 38, '#f9e4a0']];
-    for (const [fx, fy, fc] of flowers) {
-      ctx.fillStyle = fc;
+    // Delicate storybook wildflowers (skip bright petals in winter)
+    if (season !== 4) {
+      const flowers = season === 3
+        ? [[34, 48, '#f5d9a4'], [88, 46, '#f29f62'], [60, 26, '#fff3d1']]
+        : [[28, 52, '#fff9e6'], [62, 24, '#ffe17a'], [94, 46, '#fff7dc'], [46, 58, '#c2e2f7']];
+      for (const [fx, fy, fc] of flowers) {
+        ctx.fillStyle = fc;
+        ctx.beginPath();
+        ctx.arc(fx, fy, 4.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#d98f46';
+        ctx.beginPath();
+        ctx.arc(fx, fy, 1.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  makeTreeTexture(variant = 0, season = 1) {
+    // 0 = wide storybook broadleaf oak, 1 = tall coastal pine/cedar, 2 = sunlit fruit tree, 3 = coastal flowering shrub
+    const cv = document.createElement('canvas');
+    cv.width = 256;
+    cv.height = 256;
+    const ctx = cv.getContext('2d');
+    const ink = '#3c2a20';
+
+    const leafPal = season === 3
+      ? { shd: '#7f4b2c', base: '#b86d35', mid: '#dc923e', hi: '#f4c65c' }
+      : season === 4
+        ? { shd: '#3e5248', base: '#557061', mid: '#708c7a', hi: '#95ad9d' }
+        : { shd: '#215437', base: '#2e723d', mid: '#4b9b47', hi: '#7ec958' };
+
+    const drawLeafPuff = (cx, cy, rx, ry, col, stroke = true) => {
       ctx.beginPath();
-      ctx.arc(fx, fy, 4.5, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fillStyle = col;
       ctx.fill();
-      ctx.fillStyle = '#d98f46';
+      if (stroke) {
+        ctx.strokeStyle = 'rgba(42, 48, 32, 0.36)';
+        ctx.lineWidth = 2.0;
+        ctx.stroke();
+      }
+    };
+
+    if (variant === 3) {
+      // Cozy flowering coastal shrub / herb bush
+      drawLeafPuff(92, 198, 42, 34, leafPal.shd);
+      drawLeafPuff(164, 200, 44, 34, leafPal.shd);
+      drawLeafPuff(128, 182, 54, 42, leafPal.base);
+      drawLeafPuff(106, 166, 36, 28, leafPal.mid);
+      drawLeafPuff(148, 164, 38, 28, leafPal.mid);
+      drawLeafPuff(126, 148, 28, 20, leafPal.hi, false);
+      const blossoms = [[96, 166, '#fff8e2'], [134, 152, '#a7e2e8'], [158, 174, '#ffe182'], [118, 188, '#fff7e0']];
+      for (const [fx, fy, fc] of blossoms) {
+        ctx.fillStyle = fc;
+        ctx.beginPath(); ctx.arc(fx, fy, 6.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#cf8d44';
+        ctx.beginPath(); ctx.arc(fx, fy, 2.2, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (variant === 1) {
+      // Tall gentle coastal cedar / cypress with layered brush boughs
+      ctx.fillStyle = '#6c4932';
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 3.0;
       ctx.beginPath();
-      ctx.arc(fx, fy, 1.8, 0, Math.PI * 2);
+      ctx.moveTo(116, 248); ctx.quadraticCurveTo(122, 190, 125, 118);
+      ctx.lineTo(132, 118); ctx.quadraticCurveTo(135, 190, 142, 248);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+
+      const tiers = [
+        [128, 180, 74, 34],
+        [128, 142, 62, 32],
+        [128, 106, 50, 30],
+        [128, 72, 38, 26],
+        [128, 44, 24, 20],
+      ];
+      for (const [tx, ty, rx, ry] of tiers) {
+        drawLeafPuff(tx, ty + 6, rx, ry, leafPal.shd);
+        drawLeafPuff(tx - 6, ty, rx * 0.90, ry * 0.88, season === 3 ? '#5f7748' : leafPal.base);
+        drawLeafPuff(tx - 10, ty - 7, rx * 0.68, ry * 0.65, season === 3 ? '#769154' : leafPal.mid, false);
+        drawLeafPuff(tx - 14, ty - 12, rx * 0.42, ry * 0.40, season === 3 ? '#9ab266' : leafPal.hi, false);
+      }
+    } else {
+      // Wide Studio Ghibli broadleaf oak (variant 0) or sunlit fruit tree (variant 2)
+      ctx.fillStyle = '#735036';
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(106, 248);
+      ctx.quadraticCurveTo(118, 208, 116, 152);
+      ctx.lineTo(94, 126);
+      ctx.lineTo(105, 120);
+      ctx.lineTo(128, 142);
+      ctx.lineTo(154, 118);
+      ctx.lineTo(162, 128);
+      ctx.lineTo(140, 154);
+      ctx.quadraticCurveTo(140, 208, 152, 248);
+      ctx.closePath();
       ctx.fill();
+      ctx.stroke();
+
+      // Cool underside shadow canopy mass
+      drawLeafPuff(84, 134, 52, 42, leafPal.shd);
+      drawLeafPuff(172, 136, 54, 42, leafPal.shd);
+      drawLeafPuff(128, 138, 66, 46, leafPal.shd);
+
+      // Mid canopy painterly puffs
+      drawLeafPuff(76, 112, 50, 42, leafPal.base);
+      drawLeafPuff(178, 114, 50, 40, leafPal.base);
+      drawLeafPuff(128, 96, 68, 52, leafPal.base);
+
+      // Sunlit upper-left watercolor crown highlights
+      drawLeafPuff(92, 86, 44, 34, leafPal.mid, false);
+      drawLeafPuff(156, 88, 42, 32, leafPal.mid, false);
+      drawLeafPuff(122, 64, 48, 34, leafPal.mid, false);
+      drawLeafPuff(106, 56, 30, 20, leafPal.hi, false);
+      drawLeafPuff(72, 92, 22, 16, leafPal.hi, false);
+      drawLeafPuff(146, 70, 20, 14, leafPal.hi, false);
+
+      // Subtle hand-inked sunlit leaf flecks
+      ctx.fillStyle = 'rgba(255, 250, 212, 0.55)';
+      for (const [dx, dy, dr] of [[96, 52, 5], [116, 44, 4], [78, 86, 4], [134, 62, 4.5], [160, 84, 3.8]]) {
+        ctx.beginPath(); ctx.arc(dx, dy, dr, 0, Math.PI * 2); ctx.fill();
+      }
+
+      if (variant === 2) {
+        const fruits = [[86, 118], [114, 96], [142, 116], [168, 102], [126, 72], [96, 78], [156, 128]];
+        for (const [fx, fy] of fruits) {
+          ctx.fillStyle = '#eb7747';
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 2.0;
+          ctx.beginPath(); ctx.arc(fx, fy, 7.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#ffe5b0';
+          ctx.beginPath(); ctx.arc(fx - 2.4, fy - 2.6, 2.4, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    return tex;
+  }
+
+  makeTreeCrownCapTexture(variant = 0, season = 1) {
+    const cv = document.createElement('canvas');
+    cv.width = 128;
+    cv.height = 128;
+    const ctx = cv.getContext('2d');
+    const leafPal = season === 3
+      ? { shd: '#8a532d', base: '#c47936', mid: '#e09e44', hi: '#f7cf6c' }
+      : season === 4
+        ? { shd: '#465c51', base: '#5f7b6b', mid: '#799684', hi: '#9fb8a7' }
+        : { shd: '#28603a', base: '#3d8543', mid: '#58aa4e', hi: '#82cf5c' };
+    const lobes = [[64, 64, 46, leafPal.shd], [44, 52, 30, leafPal.base], [84, 54, 30, leafPal.base], [64, 82, 28, leafPal.base], [56, 48, 28, leafPal.mid], [78, 62, 24, leafPal.mid], [48, 44, 18, leafPal.hi]];
+    for (const [cx, cy, r, col] of lobes) {
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    }
+    if (variant === 2) {
+      ctx.fillStyle = '#eb7747';
+      for (const [fx, fy] of [[46, 60], [74, 48], [76, 76], [58, 42]]) {
+        ctx.beginPath(); ctx.arc(fx, fy, 5, 0, Math.PI * 2); ctx.fill();
+      }
     }
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
