@@ -254,3 +254,18 @@ pub extern "C" fn drift_overheard_len() -> u32 {
 pub extern "C" fn drift_agent_pos_scratch_ptr(ptr: *const DriftWorld) -> *const f32 {
     unsafe { ptr.as_ref().map(|w| w.agent_pos_scratch.as_ptr()).unwrap_or(core::ptr::null()) }
 }
+
+#[no_mangle]
+pub extern "C" fn drift_raft_ptr(ptr: *const DriftWorld) -> *const f32 {
+    unsafe { ptr.as_ref().map(|w| w.raft_packed.as_ptr()).unwrap_or(core::ptr::null()) }
+}
+
+#[no_mangle]
+pub extern "C" fn drift_raft_count(ptr: *const DriftWorld) -> u32 {
+    unsafe { ptr.as_ref().map(|w| w.raft_packed_count.min(crate::world::MAX_RAFTS) as u32).unwrap_or(0) }
+}
+
+#[no_mangle]
+pub extern "C" fn drift_raft_stride() -> u32 {
+    crate::world::RAFT_STRIDE as u32
+}

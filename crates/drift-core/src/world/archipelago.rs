@@ -61,6 +61,14 @@ impl DriftWorld {
 
             let dialect = -0.80 + (idx as f32) * (1.60 / ((count - 1).max(1) as f32));
             let name_seed = self.env_rng.next_u32();
+            let hue_base = match arch {
+                0 => 0.44_f32, // jungle emerald-teal
+                1 => 0.58,     // reef cobalt
+                2 => 0.05,     // volcanic terracotta
+                3 => 0.12,     // atoll saffron
+                _ => 0.96,     // barren coral-rose
+            };
+            let sail_hue = (hue_base + ((name_seed % 100) as f32) * 0.0008).fract();
 
             self.islands[idx] = Island {
                 valid: true,
@@ -78,6 +86,7 @@ impl DriftWorld {
                 wood_bias: wood_b,
                 fish_bias: fish_b,
                 cold_bias: cold_b,
+                sail_hue,
                 ..Island::default()
             };
         }
@@ -500,6 +509,7 @@ impl DriftWorld {
                     bravery,
                     dir_hint: (f_idx as u8 % 4) + 1,
                     walk_phase: self.agent_rng.next_f64() as f32,
+                    boarding_raft_id: 0,
                 });
             }
 

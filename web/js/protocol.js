@@ -3,9 +3,10 @@
 export const DRIFT_GRID = 128;
 export const DRIFT_MAX_ISLANDS = 5;
 export const DRIFT_MAX_CHRONICLE = 48;
+export const DRIFT_MAX_RAFTS = 12;
 
-export const TELEMETRY_LEN = 32;
-export const ISLAND_STRIDE = 16;
+export const TELEMETRY_LEN = 36;
+export const ISLAND_STRIDE = 18;
 export const TILE_STRIDE = 8;
 export const STRUCT_STRIDE = 8;
 export const FLOTSAM_STRIDE = 6;
@@ -14,8 +15,9 @@ export const WILDLIFE_STRIDE = 7;
 export const FOCUS_LEN = 56;
 export const CHRONICLE_STRIDE = 8;
 export const OVERHEARD_LEN = 24;
+export const RAFT_STRIDE = 10;
 
-// Focus recent event bit flags (0..23)
+// Focus recent event bit flags (0..27)
 export const FEV_DRANK_SPRING = 1 << 0;
 export const FEV_ATE_FRUIT = 1 << 1;
 export const FEV_CAUGHT_FISH = 1 << 2;
@@ -40,6 +42,10 @@ export const FEV_STORM_SHELTER = 1 << 20;
 export const FEV_DISASTER_FLEE = 1 << 21;
 export const FEV_VORTEX_EVAP = 1 << 22;
 export const FEV_HEARD_VOICE = 1 << 23;
+export const FEV_SAW_RAFT = 1 << 24;
+export const FEV_VOYAGE_SAIL = 1 << 25;
+export const FEV_FIRST_CONTACT = 1 << 26;
+export const FEV_RECOLONIZED = 1 << 27;
 
 // Telemetry indices
 export const T_YEAR = 0;
@@ -74,6 +80,10 @@ export const T_LAST_SURVIVOR_ISL = 28;
 export const T_TOTAL_BORN_EVER = 29;
 export const T_DAY_OF_YEAR = 30;
 export const T_DAY_SECONDS = 31;
+export const T_ACTIVE_RAFTS = 32;
+export const T_TOTAL_VOYAGES = 33;
+export const T_TOTAL_FIRST_CONTACTS = 34;
+export const T_TOTAL_RECOLONIZATIONS = 35;
 
 // Island offsets
 export const ISL_VALID = 0;
@@ -92,6 +102,8 @@ export const ISL_ALIVE = 12;
 export const ISL_DIALECT = 13;
 export const ISL_MAX_GEN = 14;
 export const ISL_NAME_SEED = 15;
+export const ISL_CONTACTS = 16;
+export const ISL_VOYAGES = 17;
 
 // Focus indices
 export const F_ACTIVE = 0;

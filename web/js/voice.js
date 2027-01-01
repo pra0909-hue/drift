@@ -10,6 +10,7 @@ import {
   FEV_COHABIT_FORMED, FEV_PREGNANT_START, FEV_BIRTH_GIVEN, FEV_PARTNER_DIED,
   FEV_PASSED_GRAVE, FEV_BEAST_SCARE, FEV_FEVER_ONSET, FEV_RECOVERED,
   FEV_STORM_SHELTER, FEV_DISASTER_FLEE, FEV_VORTEX_EVAP, FEV_HEARD_VOICE,
+  FEV_SAW_RAFT, FEV_VOYAGE_SAIL, FEV_FIRST_CONTACT, FEV_RECOLONIZED,
   F_AGE, F_SEX, F_STAGE, F_ENERGY, F_SATIETY, F_HYDRATION, F_WARMTH,
   F_GUT_TONE, F_STATE, F_HEALTH, F_PREG_FRAC, F_PARTNER_ID, F_PARTNER_SEED,
   F_PARTNER_SEX, F_DIALECT, F_EVENTS, F_NEAR_FIRE, F_NEAR_WATER, F_NEAR_HUT,
@@ -28,9 +29,16 @@ export const DRIFT_TRIGGERS = [
   'built_hut', 'built_bivouac', 'hunted_prey', 'caught_fish', 'ate_fruit',
   'picked_herb', 'drank_spring', 'passed_grave', 'storm_shelter', 'thirst',
   'hunger', 'cold', 'lonely_island', 'rain_wind', 'night_hearth', 'quiet_shore',
+  'saw_raft', 'voyage_sail', 'first_contact', 'recolonized',
 ];
 
 export const CHILD_WORD_MAP = [
+  ['丸木筏', 'いかだ'],
+  ['出航', 'しゅっぱつ'],
+  ['着岸', 'ついた'],
+  ['初接触', 'はじめてのであい'],
+  ['航海', 'うみのたび'],
+  ['再上陸', 'またついた'],
   ['漂流物', 'ながれもの'],
   ['漂着', 'ながれつき'],
   ['火山', 'ひのやま'],
@@ -299,6 +307,26 @@ const TRIG_LINES = {
     '海鳥がさっき向こうへ飛んでった。あっちにも陸があるのか',
     '砂がさらさらしてる。まあ、今日も生きてるってことだ',
   ],
+  saw_raft: [
+    '丸木筏の帆が、潮風にふくらんで遠ざかっていく',
+    'あの人たち、ほんとうに水平線の向こうへ行くんだな',
+    '無事に着いたら、きっと新しい火を灯してくれる',
+  ],
+  voyage_sail: [
+    '波が揺れるな。帆を絞って、あの島影をめざそう',
+    '見上げると入道雲が大きい。風は味方してくれてる',
+    '塩しぶきがまぶしい。もうすぐ新しい浜が見えるはず',
+  ],
+  first_contact: [
+    '……よその島から人が来た！ ほんとうに海はつながってた',
+    '見たことのない色の布だ。少しなまりが違うけど通じるな',
+    '同じ海のあっちとこっちで、ずっと暮らしてたんだな',
+  ],
+  recolonized: [
+    '古い石積みと冷えた灰が残ってる……ここにまた火を灯そう',
+    'だれもいない島だと思ってたけど、先に来た人の跡がある',
+    '静かな浜だな。ここからまた新しい暮らしを始めよう',
+  ],
 };
 
 export function pickDriftTrigger(focus, telemetry, rngVal = 0) {
@@ -318,6 +346,10 @@ export function pickDriftTrigger(focus, telemetry, rngVal = 0) {
 
   if (ev & FEV_VORTEX_EVAP) return 'vortex_evap';
   if (disaster || (ev & FEV_DISASTER_FLEE)) return 'disaster';
+  if (ev & FEV_FIRST_CONTACT) return 'first_contact';
+  if (ev & FEV_RECOLONIZED) return 'recolonized';
+  if (ev & FEV_VOYAGE_SAIL) return 'voyage_sail';
+  if (ev & FEV_SAW_RAFT) return 'saw_raft';
   if (ev & FEV_BEAST_SCARE) return 'beast_scare';
   if (ev & FEV_PARTNER_DIED) return 'partner_died';
   if (ev & FEV_BIRTH_GIVEN) return 'birth_given';
@@ -503,6 +535,15 @@ export function generateOfflineCastawayReply(userText, focus, telemetry, ctx = {
       ? 'のどがカラカラでね。湧き水のある方へ歩こうと思ってたところだ'
       : '島の水場はまだちゃんと湧いてる。あそこが涸れたら終わりだからな';
     sentiment = 0.1;
+  } else if (/筏|いかだ|船|帆|航海|渡る|出会い|よその島/.test(msg)) {
+    const voyages = Number(telemetry[33]) || 0;
+    const contacts = Number(telemetry[34]) || 0;
+    reply = contacts > 0
+      ? `もうよその島の連中と出会ったんだ。同じ海の向こうにも暮らしがあるって不思議だな`
+      : voyages > 0
+        ? `丸木筏が海へ出たところさ。風の機嫌がよければ、向こうの浜へ届くだろう`
+        : `いつか丸木筏を組んで、霧の向こうの島影を確かめてみたいな`;
+    sentiment = 0.32;
   } else if (/漂流|浜|島|外|他の島|破片/.test(msg)) {
     reply = nearFlotsam
       ? 'ちょうど浜にながれものが来てたんだ。波が運んでくれるものはありがたい'

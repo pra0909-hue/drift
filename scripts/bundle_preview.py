@@ -11,7 +11,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
 OUT = pathlib.Path(
     "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/"
-    "6b70af29-0815-44c3-811c-22ce1b8232dc/drift_v01_preview.html"
+    "6b70af29-0815-44c3-811c-22ce1b8232dc/drift_v02_preview.html"
 )
 
 MODULE_ORDER = [

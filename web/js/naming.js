@@ -134,6 +134,24 @@ export function formatChronicleLine(entry, islands) {
       return `第${entry.year}年・${islName}から最後の灯が消えた（最盛期 ${entry.extra}人）。`;
     case 9:
       return `第${entry.year}年・群島のすべてが静かな海へ還った。`;
+    case 10: {
+      const dstName = entry.extra < islands.length
+        ? islandDisplayName(islands[entry.extra].nameSeed, islands[entry.extra].archetype, entry.extra)
+        : '水平線の向こう';
+      return `第${entry.year}年・${islName}から${actor || '若者'}たちの丸木筏が${dstName}へ出航した。`;
+    }
+    case 11: {
+      const srcName = entry.extra < islands.length
+        ? islandDisplayName(islands[entry.extra].nameSeed, islands[entry.extra].archetype, entry.extra)
+        : '別の島';
+      return `第${entry.year}年・${srcName}の筏が${islName}へ着岸し、二つの島が初めて出会った。`;
+    }
+    case 12: {
+      const srcName = entry.extra < islands.length
+        ? islandDisplayName(islands[entry.extra].nameSeed, islands[entry.extra].archetype, entry.extra)
+        : '別の島';
+      return `第${entry.year}年・無人の${islName}へ${srcName}の筏が着き、再び焚き火が灯った。`;
+    }
     default:
       return `第${entry.year}年・${islName}で静かな節目があった。`;
   }

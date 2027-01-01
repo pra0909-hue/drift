@@ -103,22 +103,79 @@ export class CastawayDialogueUZU {
     this.appendMsg('system', '観測記録', text);
   }
 
-  handleUserSend(rawText, focus, telemetry) {
+  async handleUserSend(rawText, focus, telemetry, aiCfg = null) {
     const text = String(rawText || '').trim();
     if (!text || Number(focus[F_ACTIVE]) < 0.5) return;
     this.appendMsg('user', 'あなた', text);
-    const out = generateOfflineCastawayReply(text, focus, telemetry, {
-      recentSelfSpeech: this.recentSelfSpeech,
-      recentNeighbor: this.recentNeighborSpeech,
-    });
+
     const name = castawayName(Number(focus[F_NAME_SEED]) >>> 0, Number(focus[F_SEX]) || 0, Number(focus[F_DIALECT]) || 0);
-    this.appendMsg('resident', name, out.reply);
-    this.recentSelfSpeech = out.reply;
-    this.onSendVoice(out.sentiment);
+    let reply = '';
+    let sentiment = 0;
+    let usedOnline = false;
+
+    if (typeof window !== 'undefined' && /^https?:$/.test(window.location.protocol)) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 6000);
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            user_message: text,
+            api_key: aiCfg?.apiKey || '',
+            model: aiCfg?.model || 'gemini-4-hydrogen',
+            perception: {
+              name,
+              age_years: Math.floor(Number(focus[F_AGE]) || 20),
+              sex: Number(focus[F_SEX]) || 0,
+              body_desc: this.dom.focusBody?.textContent || '',
+              mood_desc: this.dom.focusMood?.textContent || '',
+              action_desc: this.dom.focusAct?.textContent || '',
+              satiety: Number(focus[F_SATIETY]) || 0,
+              hydration: Number(focus[F_HYDRATION]) || 0,
+              warmth: Number(focus[F_WARMTH]) || 0,
+              health: Number(focus[F_HEALTH]) || 0,
+              preg_frac: Number(focus[F_PREG_FRAC]) || 0,
+              has_partner: Number(focus[F_PARTNER_ID]) > 0,
+              recent_self_speech: this.recentSelfSpeech,
+              recent_neighbor: this.recentNeighborSpeech,
+              voyages: Number(telemetry[33]) || 0,
+              contacts: Number(telemetry[34]) || 0,
+            },
+          }),
+          signal: ctrl.signal,
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && typeof data.reply === 'string' && data.reply.trim()) {
+            reply = data.reply.trim();
+            sentiment = Number(data.sentiment) || 0;
+            usedOnline = true;
+          }
+        }
+      } catch (_) {
+        // Fallback transparently to offline UZU
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    if (!usedOnline) {
+      const out = generateOfflineCastawayReply(text, focus, telemetry, {
+        recentSelfSpeech: this.recentSelfSpeech,
+        recentNeighbor: this.recentNeighborSpeech,
+      });
+      reply = out.reply;
+      sentiment = out.sentiment;
+    }
+
+    this.appendMsg('resident', name, reply);
+    this.recentSelfSpeech = reply;
+    this.onSendVoice(sentiment);
     this.onShowBubble({
       kind: 'reply',
       aId: Number(focus[F_ID]) || 0,
-      text: out.reply,
+      text: reply,
       ttl: 5.5,
     });
   }

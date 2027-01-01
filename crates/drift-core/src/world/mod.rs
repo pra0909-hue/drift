@@ -3,6 +3,7 @@ pub mod agents;
 pub mod ecology;
 pub mod focus;
 pub mod pack;
+pub mod voyages;
 
 use crate::guard::{InterventionError, RiverbedBoundaryGuard};
 use crate::rng::Mulberry32;
@@ -16,9 +17,10 @@ pub const MAX_FLOTSAM: usize = 24;
 pub const MAX_GRAVES: usize = 64;
 pub const MAX_STRUCTS: usize = 256;
 pub const MAX_CHRONICLE: usize = 48;
+pub const MAX_RAFTS: usize = 12;
 
-pub const TELEMETRY_LEN: usize = 32;
-pub const ISLAND_STRIDE: usize = 16;
+pub const TELEMETRY_LEN: usize = 36;
+pub const ISLAND_STRIDE: usize = 18;
 pub const TILE_STRIDE: usize = 8;
 pub const STRUCT_STRIDE: usize = 8;
 pub const FLOTSAM_STRIDE: usize = 6;
@@ -27,8 +29,9 @@ pub const WILDLIFE_STRIDE: usize = 7;
 pub const FOCUS_LEN: usize = 56;
 pub const CHRONICLE_STRIDE: usize = 8;
 pub const OVERHEARD_LEN: usize = 24;
+pub const RAFT_STRIDE: usize = 10;
 
-// Focus recent event bit flags (0..23)
+// Focus recent event bit flags (0..27)
 pub const FEV_DRANK_SPRING: u32 = 1 << 0;
 pub const FEV_ATE_FRUIT: u32 = 1 << 1;
 pub const FEV_CAUGHT_FISH: u32 = 1 << 2;
@@ -53,6 +56,10 @@ pub const FEV_STORM_SHELTER: u32 = 1 << 20;
 pub const FEV_DISASTER_FLEE: u32 = 1 << 21;
 pub const FEV_VORTEX_EVAP: u32 = 1 << 22;
 pub const FEV_HEARD_VOICE: u32 = 1 << 23;
+pub const FEV_SAW_RAFT: u32 = 1 << 24;
+pub const FEV_VOYAGE_SAIL: u32 = 1 << 25;
+pub const FEV_FIRST_CONTACT: u32 = 1 << 26;
+pub const FEV_RECOLONIZED: u32 = 1 << 27;
 
 #[derive(Clone, Debug, Default)]
 pub struct Island {
@@ -87,6 +94,10 @@ pub struct Island {
     pub wood_bias: f32,
     pub fish_bias: f32,
     pub cold_bias: f32,
+    pub contacts_mask: u8,
+    pub raft_cooldown: u16,
+    pub voyages_launched: u32,
+    pub sail_hue: f32,
 }
 
 #[derive(Clone, Debug)]
@@ -155,6 +166,26 @@ pub struct Castaway {
     pub bravery: f32,
     pub dir_hint: u8,
     pub walk_phase: f32,
+    pub boarding_raft_id: u32,
+}
+
+#[derive(Clone, Debug)]
+pub struct Raft {
+    pub id: u32,
+    pub origin_island: u8,
+    pub target_island: u8,
+    pub fx: f32,
+    pub fy: f32,
+    pub target_x: f32,
+    pub target_y: f32,
+    pub heading: f32,
+    pub progress: f32,
+    pub speed: f32,
+    pub hp: f32,
+    pub sail_hue: f32,
+    pub wake_phase: f32,
+    pub crew_ids: [u32; 3],
+    pub crew_count: u8,
 }
 
 impl Castaway {
@@ -265,7 +296,9 @@ pub struct DriftWorld {
     pub agents: Vec<Castaway>,
     pub wildlife: Vec<Wildlife>,
     pub birds: Vec<Bird>,
+    pub rafts: Vec<Raft>,
     pub next_agent_id: u32,
+    pub next_raft_id: u32,
 
     // History & Epilogue
     pub chronicle: Vec<ChronicleEntry>,
@@ -273,6 +306,9 @@ pub struct DriftWorld {
     pub total_births: u32,
     pub total_deaths: u32,
     pub total_graves: u32,
+    pub total_voyages: u32,
+    pub total_first_contacts: u32,
+    pub total_recolonizations: u32,
     pub all_extinct: bool,
     pub epilogue_year: u32,
     pub last_survivor_name_seed: u32,
@@ -309,6 +345,8 @@ pub struct DriftWorld {
     pub agent_packed: Vec<f32>,
     pub wildlife_packed: Vec<f32>,
     pub wildlife_packed_count: usize,
+    pub raft_packed: Vec<f32>,
+    pub raft_packed_count: usize,
     pub focus_packed: [f64; FOCUS_LEN],
     pub chronicle_packed: [f64; MAX_CHRONICLE * CHRONICLE_STRIDE],
     pub overheard_packed: [f64; OVERHEARD_LEN],
@@ -333,7 +371,7 @@ impl DriftWorld {
             season: 1,
             year: 1,
             day_of_year: 1,
-            day_seconds: 8.5 * 3600.0,
+            day_seconds: 10.5 * 3600.0,
             realtime_macro_accum: 0.0,
             weather_kind: 0,
             weather_intensity: 0.15,
@@ -358,12 +396,17 @@ impl DriftWorld {
             agents: Vec::with_capacity(MAX_POP),
             wildlife: Vec::with_capacity(MAX_WILDLIFE),
             birds: Vec::with_capacity(MAX_BIRDS),
+            rafts: Vec::with_capacity(MAX_RAFTS),
             next_agent_id: 1,
+            next_raft_id: 1,
             chronicle: Vec::with_capacity(MAX_CHRONICLE),
             chronicle_seq: 0,
             total_births: 0,
             total_deaths: 0,
             total_graves: 0,
+            total_voyages: 0,
+            total_first_contacts: 0,
+            total_recolonizations: 0,
             all_extinct: false,
             epilogue_year: 0,
             last_survivor_name_seed: 0,
@@ -394,6 +437,8 @@ impl DriftWorld {
             agent_packed: vec![0.0; MAX_POP * AGENT_STRIDE],
             wildlife_packed: vec![0.0; (MAX_WILDLIFE + MAX_BIRDS) * WILDLIFE_STRIDE],
             wildlife_packed_count: 0,
+            raft_packed: vec![0.0; MAX_RAFTS * RAFT_STRIDE],
+            raft_packed_count: 0,
             focus_packed: [0.0; FOCUS_LEN],
             chronicle_packed: [0.0; MAX_CHRONICLE * CHRONICLE_STRIDE],
             overheard_packed: [0.0; OVERHEARD_LEN],
@@ -542,7 +587,7 @@ impl DriftWorld {
         let frac = ((self.tick % ticks_per_year) as f64) / (ticks_per_year as f64);
         let total_days = frac * 365.0;
         self.day_of_year = (total_days.floor() as u32 + 1).clamp(1, 365);
-        self.day_seconds = (total_days.fract() * 86_400.0).clamp(0.0, 86_399.9);
+        self.day_seconds = ((total_days.fract() * 86_400.0) + 10.5 * 3600.0) % 86_400.0;
     }
 
     pub(super) fn step_macro_preserve_clock(&mut self) {
@@ -573,6 +618,7 @@ impl DriftWorld {
         self.step_weather_and_disaster();
         self.step_ecology();
         self.step_agents();
+        self.step_voyages();
         self.recount_islands();
         self.check_extinctions();
     }

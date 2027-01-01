@@ -49,10 +49,12 @@ impl DriftWorld {
             self.island_packed[base + 13] = isl.dialect_origin as f64;
             self.island_packed[base + 14] = isl.max_gen as f64;
             self.island_packed[base + 15] = isl.name_seed as f64;
+            self.island_packed[base + 16] = isl.contacts_mask as f64;
+            self.island_packed[base + 17] = isl.voyages_launched as f64;
         }
         let total_born_ever = self.total_deaths + total_pop;
 
-        // Telemetry buffer (length 32)
+        // Telemetry buffer (length 36)
         let (d_active, d_kind, d_isl, d_prog) = if let Some(ref d) = self.disaster {
             let p = 1.0 - (d.ticks_left as f64) / (d.total_ticks.max(1) as f64);
             (1.0, d.kind as f64, d.island_id as f64, p)
@@ -92,6 +94,10 @@ impl DriftWorld {
             total_born_ever as f64,
             self.day_of_year as f64,
             self.day_seconds,
+            self.rafts.len() as f64,
+            self.total_voyages as f64,
+            self.total_first_contacts as f64,
+            self.total_recolonizations as f64,
         ];
 
         // Tile buffer
@@ -142,7 +148,11 @@ impl DriftWorld {
             self.agent_packed[base] = ag.id as f32;
             self.agent_packed[base + 1] = ag.fx;
             self.agent_packed[base + 2] = ag.fy;
-            self.agent_packed[base + 3] = self.surface_height_at(ag.x, ag.y);
+            self.agent_packed[base + 3] = if ag.boarding_raft_id != 0 {
+                0.48
+            } else {
+                self.surface_height_at(ag.x, ag.y)
+            };
             self.agent_packed[base + 4] = ag.age_years;
             self.agent_packed[base + 5] = ag.sex as f32;
             self.agent_packed[base + 6] = ag.stage() as f32;
@@ -151,6 +161,23 @@ impl DriftWorld {
             self.agent_packed[base + 9] = ag.health_state as f32;
             self.agent_packed[base + 10] = (ag.pregnant_ticks as f32 / 180.0).clamp(0.0, 1.0);
             self.agent_packed[base + 11] = ag.name_seed as f32;
+        }
+
+        // Rafts buffer
+        let r_count = self.rafts.len().min(MAX_RAFTS);
+        self.raft_packed_count = r_count;
+        for (i, rf) in self.rafts.iter().take(r_count).enumerate() {
+            let base = i * RAFT_STRIDE;
+            self.raft_packed[base] = 1.0;
+            self.raft_packed[base + 1] = rf.fx;
+            self.raft_packed[base + 2] = rf.fy;
+            self.raft_packed[base + 3] = rf.heading;
+            self.raft_packed[base + 4] = rf.origin_island as f32;
+            self.raft_packed[base + 5] = rf.target_island as f32;
+            self.raft_packed[base + 6] = rf.crew_count as f32;
+            self.raft_packed[base + 7] = rf.progress;
+            self.raft_packed[base + 8] = rf.sail_hue;
+            self.raft_packed[base + 9] = rf.wake_phase;
         }
 
         // Wildlife + Seabirds buffer
@@ -203,7 +230,11 @@ impl DriftWorld {
         // Focus state buffer (length 56)
         self.focus_packed.fill(0.0);
         if let Some(ag) = self.agents.iter().find(|a| a.id == self.focused_agent_id) {
-            let wy = self.surface_height_at(ag.x, ag.y);
+            let wy = if ag.boarding_raft_id != 0 {
+                0.48
+            } else {
+                self.surface_height_at(ag.x, ag.y)
+            };
             let ci = ag.y * n + ag.x;
             let iid = ag.island_id as usize;
             let isl = &self.islands[iid];

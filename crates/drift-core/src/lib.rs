@@ -291,4 +291,57 @@ mod tests {
         assert_eq!(w.focus_vortex_ttl, 0.0, "voice vortex must evaporate cleanly after 27s");
         assert_ne!(w.focus_events & FEV_VORTEX_EVAP, 0);
     }
+
+    #[test]
+    fn test_raft_voyage_and_first_contact() {
+        let mut w = DriftWorld::new(42, 128);
+        assert!(w.island_count >= 2);
+        // Ensure island 0 has >= 5 eligible young adults
+        let on0 = w.agents.iter().filter(|a| a.island_id == 0).count();
+        if on0 < 5 {
+            let mut extra = w.agents.iter().find(|a| a.island_id == 0).unwrap().clone();
+            extra.id = w.next_agent_id;
+            w.next_agent_id += 1;
+            extra.sex = 1;
+            extra.partner_id = 0;
+            w.agents.push(extra);
+        }
+        assert!(w.launch_raft_between(0, 1), "raft launch between island 0 and 1 should succeed");
+        assert_eq!(w.total_voyages, 1);
+        assert_eq!(w.rafts.len(), 1);
+        w.step_n(280);
+        assert!(w.rafts.is_empty(), "raft should have reached target island");
+        assert!(w.total_first_contacts >= 1, "first contact should be recorded");
+        assert_ne!(w.islands[0].contacts_mask & (1 << 1), 0);
+        assert_ne!(w.islands[1].contacts_mask & (1 << 0), 0);
+        assert!(w.chronicle.iter().any(|c| c.kind == 10));
+        assert!(w.chronicle.iter().any(|c| c.kind == 11));
+    }
+
+    #[test]
+    fn test_recolonization_of_extinct_island() {
+        let mut w = DriftWorld::new(11, 128);
+        assert!(w.island_count >= 2);
+        // Ensure island 0 has >= 5 founders and extinguish island 1
+        let on0 = w.agents.iter().filter(|a| a.island_id == 0).count();
+        if on0 < 5 {
+            let mut extra = w.agents.iter().find(|a| a.island_id == 0).unwrap().clone();
+            extra.id = w.next_agent_id;
+            w.next_agent_id += 1;
+            extra.partner_id = 0;
+            w.agents.push(extra);
+        }
+        w.agents.retain(|a| a.island_id != 1);
+        w.islands[1].peak_pop = 6;
+        w.islands[1].extinct_logged = true;
+        w.recount_islands();
+        assert_eq!(w.islands[1].pop, 0);
+
+        assert!(w.launch_raft_between(0, 1));
+        w.step_n(280);
+        assert!(w.islands[1].pop >= 2, "extinct island should be recolonized with >=2 crew");
+        assert!(!w.islands[1].extinct_logged);
+        assert!(w.total_recolonizations >= 1);
+        assert!(w.chronicle.iter().any(|c| c.kind == 12 && c.island_id == 1));
+    }
 }

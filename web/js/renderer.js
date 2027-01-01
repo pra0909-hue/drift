@@ -1,4 +1,4 @@
-// DRIFT v0.1 — Pure WebGL2 3D Archipelago Renderer + 2D HUD Overlay
+// DRIFT v0.2 — Pure WebGL2 Studio Ghibli Painterly 3D Archipelago Renderer + 2D HUD Overlay
 
 import { mat4Perspective, mat4LookAt, mat4Mul, mat4Invert, vec4Transform } from './math.js';
 import {
@@ -9,7 +9,8 @@ import {
 } from './shaders.js';
 import {
   DRIFT_GRID, TILE_STRIDE, STRUCT_STRIDE, FLOTSAM_STRIDE, AGENT_STRIDE, WILDLIFE_STRIDE,
-  ISLAND_STRIDE, ISL_ARCH, ISL_CX, ISL_CY, ISL_POP, ISL_NAME_SEED, ISL_ALIVE,
+  ISLAND_STRIDE, RAFT_STRIDE,
+  ISL_ARCH, ISL_CX, ISL_CY, ISL_POP, ISL_NAME_SEED, ISL_ALIVE, ISL_CONTACTS,
   T_NIGHT_FACTOR, T_WEATHER_KIND, T_DISASTER_ACTIVE, T_DISASTER_ISLAND,
   F_ACTIVE, F_ID, F_FX, F_FY, F_WY, F_PARTNER_ALIVE, F_PARTNER_FX, F_PARTNER_FY, F_PARTNER_WY,
 } from './protocol.js';
@@ -39,15 +40,10 @@ function driftLinkProgram(gl, vsSrc, fsSrc) {
 function driftBoxMesh() {
   // Unit box centered on X/Z, resting on Y=0..1
   const p = [
-    // Front
     -0.5,0,0.5, 0.5,0,0.5, 0.5,1,0.5, -0.5,0,0.5, 0.5,1,0.5, -0.5,1,0.5,
-    // Back
     0.5,0,-0.5, -0.5,0,-0.5, -0.5,1,-0.5, 0.5,0,-0.5, -0.5,1,-0.5, 0.5,1,-0.5,
-    // Left
     -0.5,0,-0.5, -0.5,0,0.5, -0.5,1,0.5, -0.5,0,-0.5, -0.5,1,0.5, -0.5,1,-0.5,
-    // Right
     0.5,0,0.5, 0.5,0,-0.5, 0.5,1,-0.5, 0.5,0,0.5, 0.5,1,-0.5, 0.5,1,0.5,
-    // Top
     -0.5,1,0.5, 0.5,1,0.5, 0.5,1,-0.5, -0.5,1,0.5, 0.5,1,-0.5, -0.5,1,-0.5,
   ];
   const n = [
@@ -60,7 +56,7 @@ function driftBoxMesh() {
   return { pos: new Float32Array(p), norm: new Float32Array(n), count: 30 };
 }
 
-function driftConeMesh(segs = 7) {
+function driftConeMesh(segs = 8) {
   const p = [];
   const n = [];
   for (let i = 0; i < segs; i++) {
@@ -76,6 +72,56 @@ function driftConeMesh(segs = 7) {
   return { pos: new Float32Array(p), norm: new Float32Array(n), count: segs * 3 };
 }
 
+function driftPuffMesh() {
+  // Smooth 1x subdivided icosphere (80 tris) centered around Y=0.5, radius 0.5
+  const phi = (1 + Math.sqrt(5)) * 0.5;
+  const raw = [
+    [-1,phi,0],[1,phi,0],[-1,-phi,0],[1,-phi,0],
+    [0,-1,phi],[0,1,phi],[0,-1,-phi],[0,1,-phi],
+    [phi,0,-1],[phi,0,1],[-phi,0,-1],[-phi,0,1],
+  ].map((v) => {
+    const l = Math.hypot(v[0], v[1], v[2]) || 1;
+    return [v[0] / l, v[1] / l, v[2] / l];
+  });
+  let tris = [
+    [0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],
+    [1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],
+    [3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],
+    [4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1],
+  ].map((t) => [raw[t[0]], raw[t[1]], raw[t[2]]]);
+
+  const mid = (a, b) => {
+    const m = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (a[2] + b[2]) * 0.5];
+    const l = Math.hypot(m[0], m[1], m[2]) || 1;
+    return [m[0] / l, m[1] / l, m[2] / l];
+  };
+  const next = [];
+  for (const [a, b, c] of tris) {
+    const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a);
+    next.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]);
+  }
+  tris = next;
+
+  const p = [];
+  const n = [];
+  for (const t of tris) {
+    for (const v of t) {
+      p.push(v[0] * 0.5, v[1] * 0.5 + 0.5, v[2] * 0.5);
+      n.push(v[0], v[1], v[2]);
+    }
+  }
+  return { pos: new Float32Array(p), norm: new Float32Array(n), count: tris.length * 3 };
+}
+
+function driftHslToRgb(h, s, l) {
+  const f = (n) => {
+    const k = (n + h * 12) % 12;
+    const a = s * Math.min(l, 1 - l);
+    return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+  };
+  return [f(0), f(8), f(4)];
+}
+
 export class DriftRenderer {
   constructor(glCanvas, hudCanvas) {
     this.glCanvas = glCanvas;
@@ -88,17 +134,27 @@ export class DriftRenderer {
     // Camera orbit state
     this.target = [DRIFT_GRID * 0.5, 0.5, DRIFT_GRID * 0.5];
     this.yaw = 0.62;
-    this.pitch = 0.68;
+    this.pitch = 0.66;
     this.distance = 112.0;
     this.vpMatrix = new Float32Array(16);
     this.invVpMatrix = null;
     this.camPos = [0, 60, 0];
     this.followFocus = false;
 
-    // Transient UI overlays
+    // Transient UI overlays & atmospheric motes
     this.ripples = [];
     this.bubbles = [];
     this.lastIslandPills = [];
+    this.motes = [];
+    for (let i = 0; i < 38; i++) {
+      this.motes.push({
+        x: Math.random(),
+        y: Math.random(),
+        sp: 0.012 + Math.random() * 0.022,
+        ph: Math.random() * 6.28,
+        sz: 1.4 + Math.random() * 2.0,
+      });
+    }
 
     this._initPrograms();
     this._initMeshes();
@@ -118,16 +174,27 @@ export class DriftRenderer {
     const gl = this.gl;
     this.skyVao = gl.createVertexArray();
 
-    // Water wide plane (covers ocean well beyond archipelago)
-    const wPts = new Float32Array([
-      -90, -90, DRIFT_GRID + 90, -90, DRIFT_GRID + 90, DRIFT_GRID + 90,
-      -90, -90, DRIFT_GRID + 90, DRIFT_GRID + 90, -90, DRIFT_GRID + 90,
-    ]);
+    // Subdivided 64x64 water mesh for gentle rolling 3D ocean swells
+    const wSegs = 64;
+    const minXZ = -80;
+    const maxXZ = DRIFT_GRID + 80;
+    const span = maxXZ - minXZ;
+    const wVerts = [];
+    for (let gy = 0; gy < wSegs; gy++) {
+      const z0 = minXZ + (gy / wSegs) * span;
+      const z1 = minXZ + ((gy + 1) / wSegs) * span;
+      for (let gx = 0; gx < wSegs; gx++) {
+        const x0 = minXZ + (gx / wSegs) * span;
+        const x1 = minXZ + ((gx + 1) / wSegs) * span;
+        wVerts.push(x0, z0, x1, z0, x1, z1, x0, z0, x1, z1, x0, z1);
+      }
+    }
+    this.waterVertCount = wSegs * wSegs * 6;
     this.waterVao = gl.createVertexArray();
     gl.bindVertexArray(this.waterVao);
     this.waterBuf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.waterBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, wPts, gl.STATIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(wVerts), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
@@ -162,7 +229,7 @@ export class DriftRenderer {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.terrainEbo);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
 
-    // Height texture for animated water reefs & shoreline foam
+    // Height texture for caustics & shoreline foam ribbons
     this.heightTex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.heightTex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -171,14 +238,17 @@ export class DriftRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     this.heightData = new Uint8Array(n * n);
 
-    // Instanced Box & Cone VAOs
-    this.box = this._makeInstVao(driftBoxMesh(), 4096);
-    this.cone = this._makeInstVao(driftConeMesh(7), 3072);
+    // Instanced Box, Cone, and smooth Puff (icosphere) VAOs with 12-float stride
+    this.box = this._makeInstVao(driftBoxMesh(), 6144);
+    this.cone = this._makeInstVao(driftConeMesh(8), 3072);
+    this.puff = this._makeInstVao(driftPuffMesh(), 10240);
     gl.bindVertexArray(null);
   }
 
   _makeInstVao(mesh, maxInst) {
     const gl = this.gl;
+    const strideFloats = 12;
+    const strideBytes = strideFloats * 4;
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
     const pBuf = gl.createBuffer();
@@ -195,18 +265,25 @@ export class DriftRenderer {
 
     const instBuf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, maxInst * 10 * 4, gl.DYNAMIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, maxInst * strideBytes, gl.DYNAMIC_DRAW);
+    // location 2: iOffset (vec3)
     gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 40, 0);
+    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, strideBytes, 0);
     gl.vertexAttribDivisor(2, 1);
+    // location 3: iScale (vec3)
     gl.enableVertexAttribArray(3);
-    gl.vertexAttribPointer(3, 3, gl.FLOAT, false, 40, 12);
+    gl.vertexAttribPointer(3, 3, gl.FLOAT, false, strideBytes, 12);
     gl.vertexAttribDivisor(3, 1);
+    // location 4: iColor (vec4: rgb + yaw)
     gl.enableVertexAttribArray(4);
-    gl.vertexAttribPointer(4, 4, gl.FLOAT, false, 40, 24);
+    gl.vertexAttribPointer(4, 4, gl.FLOAT, false, strideBytes, 24);
     gl.vertexAttribDivisor(4, 1);
+    // location 5: iMeta (vec2: emissive, windSway)
+    gl.enableVertexAttribArray(5);
+    gl.vertexAttribPointer(5, 2, gl.FLOAT, false, strideBytes, 40);
+    gl.vertexAttribDivisor(5, 1);
 
-    return { vao, instBuf, vertCount: mesh.count, data: new Float32Array(maxInst * 10), maxInst };
+    return { vao, instBuf, vertCount: mesh.count, data: new Float32Array(maxInst * strideFloats), maxInst };
   }
 
   _initBuffers() {
@@ -231,18 +308,18 @@ export class DriftRenderer {
     this.followFocus = false;
     this.target = [DRIFT_GRID * 0.5, 0.5, DRIFT_GRID * 0.5];
     this.distance = 112.0;
-    this.pitch = 0.68;
+    this.pitch = 0.66;
   }
 
   focusIsland(cx, cy) {
     this.followFocus = false;
     this.target = [cx, 1.0, cy];
-    this.distance = 48.0;
-    this.pitch = 0.64;
+    this.distance = 44.0;
+    this.pitch = 0.60;
   }
 
   addRipple(gx, gz, color) {
-    this.ripples.push({ gx, gz, color, age: 0, maxAge: 2.0 });
+    this.ripples.push({ gx, gz, color, age: 0, maxAge: 2.2 });
   }
 
   addBubble(bubble) {
@@ -264,9 +341,7 @@ export class DriftRenderer {
     if (Math.abs(dy) < 1e-4) return null;
     const t = (0.3 - p0[1]) / dy;
     if (t < 0) return null;
-    const x = p0[0] + (p1[0] - p0[0]) * t;
-    const z = p0[2] + (p1[2] - p0[2]) * t;
-    return [x, z];
+    return [p0[0] + (p1[0] - p0[0]) * t, p0[2] + (p1[2] - p0[2]) * t];
   }
 
   projectToScreen(wx, wy, wz) {
@@ -275,10 +350,7 @@ export class DriftRenderer {
     const ndcX = c[0] / c[3];
     const ndcY = c[1] / c[3];
     if (ndcX < -1.15 || ndcX > 1.15 || ndcY < -1.15 || ndcY > 1.15) return null;
-    return [
-      (ndcX * 0.5 + 0.5) * this.viewW,
-      (0.5 - ndcY * 0.5) * this.viewH,
-    ];
+    return [(ndcX * 0.5 + 0.5) * this.viewW, (0.5 - ndcY * 0.5) * this.viewH];
   }
 
   updateTerrain(tiles, islands) {
@@ -331,21 +403,25 @@ export class DriftRenderer {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, n, n, 0, gl.RED, gl.UNSIGNED_BYTE, this.heightData);
   }
 
-  _pushInst(pool, idx, x, y, z, sx, sy, sz, r, g, b, yaw = 0) {
+  _pushInst(pool, idx, x, y, z, sx, sy, sz, r, g, b, yaw = 0, emissive = 0, sway = 0) {
     if (idx >= pool.maxInst) return idx;
-    const o = idx * 10;
+    const o = idx * 12;
     const d = pool.data;
     d[o] = x; d[o + 1] = y; d[o + 2] = z;
     d[o + 3] = sx; d[o + 4] = sy; d[o + 5] = sz;
     d[o + 6] = r; d[o + 7] = g; d[o + 8] = b; d[o + 9] = yaw;
+    d[o + 10] = emissive; d[o + 11] = sway;
     return idx + 1;
   }
 
   render(snapshot, timeSec, dtSec) {
     const gl = this.gl;
-    const { telemetry, islands, islandCount, tiles, structs, structCount, flotsam, flotsamCount, agents, agentCount, wildlife, wildlifeCount, focus } = snapshot;
+    const {
+      telemetry, islands, islandCount, tiles, structs, structCount,
+      flotsam, flotsamCount, agents, agentCount, wildlife, wildlifeCount,
+      rafts, raftCount, focus,
+    } = snapshot;
 
-    // Smoothly track focused castaway if follow mode is active
     if (this.followFocus && focus[F_ACTIVE] > 0.5) {
       const fx = focus[F_FX], fy = focus[F_FY], fw = focus[F_WY];
       this.target[0] += (fx - this.target[0]) * 0.14;
@@ -361,19 +437,19 @@ export class DriftRenderer {
     ];
     this.camPos = eye;
     const aspect = Math.max(0.1, this.viewW / Math.max(1, this.viewH));
-    const proj = mat4Perspective(0.76, aspect, 0.5, 420.0);
+    const proj = mat4Perspective(0.76, aspect, 0.5, 440.0);
     const view = mat4LookAt(eye, this.target, [0, 1, 0]);
     this.vpMatrix = mat4Mul(proj, view);
     this.invVpMatrix = mat4Invert(this.vpMatrix);
 
     const night = Number(telemetry[T_NIGHT_FACTOR]) || 0;
     const weather = Number(telemetry[T_WEATHER_KIND]) || 0;
-    const sunDir = [0.55, 0.78, 0.35];
+    const sunDir = [0.58, 0.78, 0.34];
 
-    gl.clearColor(0.06, 0.16, 0.24, 1);
+    gl.clearColor(0.24, 0.62, 0.84, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
-    // 1. Sky dome
+    // 1. Billowing Ghibli sky dome
     gl.disable(gl.DEPTH_TEST);
     gl.useProgram(this.skyProg);
     gl.bindVertexArray(this.skyVao);
@@ -382,7 +458,7 @@ export class DriftRenderer {
     gl.uniform1f(gl.getUniformLocation(this.skyProg, 'uTime'), timeSec);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    // 2. Terrain mesh
+    // 2. Painterly cel-shaded island terrain
     gl.enable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
     gl.useProgram(this.terrainProg);
@@ -395,72 +471,106 @@ export class DriftRenderer {
     gl.uniform1f(gl.getUniformLocation(this.terrainProg, 'uTime'), timeSec);
     gl.drawElements(gl.TRIANGLES, this.terrainIdxCount, gl.UNSIGNED_INT, 0);
 
-    // 3. Populate instanced flora, structures, flotsam, castaways, wildlife, birds
+    // 3. Populate organic multi-puff flora, storybook structures, sailing rafts, castaways, wildlife & seagulls
     let bc = 0;
     let cc = 0;
-    let ec = 0; // ember/fire count drawn with slight emissive
+    let pc = 0;
     const n = DRIFT_GRID;
 
-    // Sparse stylized palms / timber pines / medicinal herbs (every 2x2 cell keeps FPS silky smooth)
     for (let y = 1; y < n - 1; y += 2) {
       for (let x = 1; x < n - 1; x += 2) {
         const ci = y * n + x;
         const tb = ci * TILE_STRIDE;
         const elev = tiles[tb];
-        if (elev < 0.19) continue;
+        if (elev < 0.165) continue;
         const wy = (elev - 0.12) * 8.2;
+        const fw = tiles[tb + 2];
         const fruit = tiles[tb + 3];
         const timber = tiles[tb + 4];
         const herb = tiles[tb + 5];
-        const jx = ((x * 37 + y * 17) % 10 - 5) * 0.09;
-        const jz = ((x * 13 + y * 29) % 10 - 5) * 0.09;
+        const hSeed = (x * 73 + y * 139) % 97;
+        const jx = ((x * 37 + y * 17) % 10 - 5) * 0.10;
+        const jz = ((x * 13 + y * 29) % 10 - 5) * 0.10;
+
+        // Smooth mossy coastal boulders near shore & springs
+        if ((elev < 0.21 && hSeed < 9) || (fw > 0.72 && hSeed < 18)) {
+          const rs = 0.45 + (hSeed % 5) * 0.08;
+          pc = this._pushInst(this.puff, pc, x + jx, wy - 0.08, y + jz, rs * 1.25, rs * 0.72, rs, 0.62, 0.64, 0.58, hSeed * 0.4, 0, 0);
+          continue;
+        }
+        if (elev < 0.19) continue;
 
         if (timber > 0.34) {
-          const h = 1.0 + timber * 1.4;
-          bc = this._pushInst(this.box, bc, x + jx, wy, y + jz, 0.22, h * 0.55, 0.22, 0.36, 0.25, 0.16, 0);
-          cc = this._pushInst(this.cone, cc, x + jx, wy + h * 0.42, y + jz, 0.95 + timber * 0.5, h * 0.95, 0.95 + timber * 0.5, 0.12, 0.38, 0.18, x * 0.3);
+          // Layered rounded Ghibli forest canopy (warm cedar trunk + 3 shaded-to-sunlit puffs)
+          const h = 1.05 + timber * 1.25;
+          const cr = 0.92 + timber * 0.36;
+          bc = this._pushInst(this.box, bc, x + jx, wy, y + jz, 0.24, h * 0.72, 0.24, 0.44, 0.30, 0.20, 0, 0, 0);
+          pc = this._pushInst(this.puff, pc, x + jx, wy + h * 0.42, y + jz, cr * 1.05, cr * 0.74, cr * 1.05, 0.16, 0.46, 0.24, hSeed, 0, 0.14);
+          pc = this._pushInst(this.puff, pc, x + jx + 0.18, wy + h * 0.72, y + jz - 0.10, cr * 0.86, cr * 0.76, cr * 0.86, 0.25, 0.60, 0.28, hSeed + 1, 0, 0.24);
+          pc = this._pushInst(this.puff, pc, x + jx - 0.12, wy + h * 0.98, y + jz + 0.08, cr * 0.58, cr * 0.54, cr * 0.58, 0.42, 0.74, 0.32, hSeed + 2, 0, 0.30);
         } else if (fruit > 0.36) {
-          const h = 0.8 + fruit * 0.9;
-          bc = this._pushInst(this.box, bc, x - jx, wy, y - jz, 0.18, h * 0.65, 0.18, 0.48, 0.36, 0.22, 0);
-          cc = this._pushInst(this.cone, cc, x - jx, wy + h * 0.55, y - jz, 1.05, 0.72, 1.05, 0.28, 0.56, 0.22, y * 0.4);
-          if (fruit > 0.62) {
-            bc = this._pushInst(this.box, bc, x - jx + 0.24, wy + h * 0.48, y - jz, 0.18, 0.18, 0.18, 0.90, 0.46, 0.18, 0);
+          // Sunlit orchard / coastal palm puff with warm coral-orange fruit
+          const h = 0.85 + fruit * 0.82;
+          bc = this._pushInst(this.box, bc, x - jx, wy, y - jz, 0.20, h * 0.78, 0.20, 0.52, 0.38, 0.24, 0, 0, 0.06);
+          pc = this._pushInst(this.puff, pc, x - jx, wy + h * 0.55, y - jz, 1.18, 0.86, 1.12, 0.34, 0.66, 0.26, hSeed, 0, 0.24);
+          pc = this._pushInst(this.puff, pc, x - jx + 0.22, wy + h * 0.78, y - jz - 0.12, 0.76, 0.66, 0.76, 0.48, 0.78, 0.32, hSeed, 0, 0.28);
+          if (fruit > 0.58) {
+            pc = this._pushInst(this.puff, pc, x - jx + 0.36, wy + h * 0.62, y - jz + 0.24, 0.24, 0.24, 0.24, 0.96, 0.54, 0.24, 0, 0, 0.22);
+            pc = this._pushInst(this.puff, pc, x - jx - 0.28, wy + h * 0.72, y - jz - 0.22, 0.22, 0.22, 0.22, 0.98, 0.76, 0.24, 0, 0, 0.22);
           }
-        } else if (herb > 0.42) {
-          cc = this._pushInst(this.cone, cc, x + jx, wy, y + jz, 0.46, 0.38, 0.46, 0.20, 0.70, 0.62, 0);
+        } else if (herb > 0.40) {
+          // Mint herb tuft + delicate wildflower blossom
+          pc = this._pushInst(this.puff, pc, x + jx, wy, y + jz, 0.52, 0.34, 0.52, 0.28, 0.70, 0.56, 0, 0, 0.08);
+          const fCol = hSeed % 3 === 0 ? [0.99, 0.95, 0.78] : hSeed % 3 === 1 ? [0.68, 0.88, 0.98] : [0.99, 0.84, 0.40];
+          pc = this._pushInst(this.puff, pc, x + jx + 0.12, wy + 0.26, y + jz - 0.08, 0.20, 0.20, 0.20, fCol[0], fCol[1], fCol[2], 0, 0.08, 0.12);
         }
       }
     }
 
-    // Structures (fire, bivouac, hut, store, stone cairn grave)
+    // Structures: campfire (+ rising smoke puffs), reed bivouac, thatched cottage (+ warm window), granary, mossy cairn grave
     for (let i = 0; i < structCount; i++) {
       const o = i * STRUCT_STRIDE;
       const sx = structs[o], sy = structs[o + 1], wy = structs[o + 2];
       const kind = structs[o + 3];
       const extra = structs[o + 6];
       if (kind === 1) {
-        // Campfire stone ring
-        bc = this._pushInst(this.box, bc, sx, wy, sy, 0.92, 0.20, 0.92, 0.36, 0.34, 0.32, 0.4);
+        // River-stone hearth ring
+        for (let r = 0; r < 5; r++) {
+          const ang = (r / 5) * Math.PI * 2 + i * 0.4;
+          pc = this._pushInst(this.puff, pc, sx + Math.cos(ang) * 0.40, wy, sy + Math.sin(ang) * 0.40, 0.28, 0.20, 0.26, 0.52, 0.50, 0.46, ang, 0, 0);
+        }
         if (extra > 0.5) {
-          const flick = 0.78 + 0.26 * Math.sin(timeSec * 12.0 + i * 2.1);
-          cc = this._pushInst(this.cone, cc, sx, wy + 0.18, sy, 0.58 * flick, 0.92 * flick, 0.58 * flick, 1.0, 0.52, 0.14, timeSec * 1.4);
-          ec += 1;
+          const flick = 0.82 + 0.24 * Math.sin(timeSec * 12.0 + i * 2.1);
+          cc = this._pushInst(this.cone, cc, sx, wy + 0.10, sy, 0.58 * flick, 0.95 * flick, 0.58 * flick, 1.0, 0.58, 0.16, timeSec * 1.4, 0.95, 0.08);
+          cc = this._pushInst(this.cone, cc, sx, wy + 0.18, sy, 0.34 * flick, 0.62 * flick, 0.34 * flick, 1.0, 0.94, 0.58, -timeSec * 2.0, 1.0, 0.06);
+          // 4 lazy pale-cream rising campfire smoke puffs
+          for (let sm = 0; sm < 4; sm++) {
+            const p = ((timeSec * 0.34 + i * 0.37 + sm * 0.25) % 1.0);
+            const driftX = p * 1.35 + Math.sin(timeSec * 1.4 + sm + i) * 0.16;
+            const driftZ = p * 0.55;
+            const sz = 0.28 + p * 0.58;
+            pc = this._pushInst(this.puff, pc, sx + driftX, wy + 0.95 + p * 2.8, sy + driftZ, sz, sz * 0.82, sz, 0.95, 0.94, 0.90, p * 2.0, 0, 0.10);
+          }
         }
       } else if (kind === 2) {
-        // Bivouac lean-to shelter
-        cc = this._pushInst(this.cone, cc, sx, wy, sy, 1.55, 1.05, 1.55, 0.68, 0.56, 0.30, 0.75);
+        // Woven reed bivouac
+        cc = this._pushInst(this.cone, cc, sx, wy, sy, 1.65, 1.12, 1.65, 0.84, 0.70, 0.40, 0.78, 0, 0);
       } else if (kind === 3) {
-        // Timber hut
-        bc = this._pushInst(this.box, bc, sx, wy, sy, 1.38, 0.85, 1.38, 0.58, 0.42, 0.26, 0.2);
-        cc = this._pushInst(this.cone, cc, sx, wy + 0.80, sy, 2.05, 0.95, 2.05, 0.72, 0.52, 0.26, 0.78);
+        // Ghibli thatched cottage: cream plaster walls + golden-straw roof + warm glowing amber window
+        bc = this._pushInst(this.box, bc, sx, wy, sy, 1.44, 0.88, 1.44, 0.94, 0.88, 0.76, 0.22, 0, 0);
+        cc = this._pushInst(this.cone, cc, sx, wy + 0.78, sy, 2.24, 1.08, 2.24, 0.86, 0.64, 0.30, 0.78, 0, 0);
+        const winGlow = 0.35 + night * 0.65;
+        bc = this._pushInst(this.box, bc, sx + 0.56, wy + 0.32, sy + 0.44, 0.30, 0.30, 0.30, 1.0, 0.84, 0.40, 0.22, winGlow * 0.95, 0);
       } else if (kind === 4) {
-        // Raised storehouse
-        bc = this._pushInst(this.box, bc, sx, wy, sy, 1.25, 1.20, 1.25, 0.52, 0.40, 0.28, 0.0);
-        cc = this._pushInst(this.cone, cc, sx, wy + 1.15, sy, 1.85, 0.85, 1.85, 0.48, 0.36, 0.22, 0.78);
+        // Stilted wooden granary storehouse
+        bc = this._pushInst(this.box, bc, sx, wy, sy, 0.95, 0.36, 0.95, 0.48, 0.34, 0.22, 0, 0, 0);
+        bc = this._pushInst(this.box, bc, sx, wy + 0.34, sy, 1.38, 0.88, 1.38, 0.86, 0.76, 0.58, 0, 0, 0);
+        cc = this._pushInst(this.cone, cc, sx, wy + 1.16, sy, 2.02, 0.94, 2.02, 0.76, 0.50, 0.28, 0.78, 0, 0);
       } else if (kind === 5) {
-        // Stone cairn grave
-        bc = this._pushInst(this.box, bc, sx, wy, sy, 0.55, 0.34, 0.55, 0.56, 0.56, 0.54, i * 0.6);
-        bc = this._pushInst(this.box, bc, sx, wy + 0.32, sy, 0.36, 0.32, 0.36, 0.68, 0.68, 0.64, i * 1.1);
+        // Smooth mossy stone cairn grave + tiny wildflower
+        pc = this._pushInst(this.puff, pc, sx, wy, sy, 0.62, 0.34, 0.56, 0.60, 0.63, 0.56, i * 0.6, 0, 0);
+        pc = this._pushInst(this.puff, pc, sx, wy + 0.28, sy, 0.40, 0.28, 0.36, 0.72, 0.74, 0.68, i * 1.1, 0, 0);
+        pc = this._pushInst(this.puff, pc, sx + 0.28, wy + 0.04, sy + 0.16, 0.14, 0.18, 0.14, 0.96, 0.92, 0.72, 0, 0.1, 0.08);
       }
     }
 
@@ -468,70 +578,103 @@ export class DriftRenderer {
     for (let i = 0; i < flotsamCount; i++) {
       const o = i * FLOTSAM_STRIDE;
       const fx = flotsam[o], fy = flotsam[o + 1], wy = flotsam[o + 2], fk = flotsam[o + 3];
-      if (fk === 1) bc = this._pushInst(this.box, bc, fx, wy + 0.05, fy, 0.95, 0.16, 0.24, 0.52, 0.38, 0.22, i * 0.7);
-      else if (fk === 2) bc = this._pushInst(this.box, bc, fx, wy + 0.05, fy, 0.56, 0.30, 0.42, 0.84, 0.68, 0.42, i * 0.9);
-      else if (fk === 3) cc = this._pushInst(this.cone, cc, fx, wy + 0.05, fy, 0.46, 0.42, 0.46, 0.42, 0.78, 0.36, 0);
-      else bc = this._pushInst(this.box, bc, fx, wy + 0.08, fy, 0.88, 0.22, 0.52, 0.82, 0.34, 0.28, i * 1.2);
+      if (fk === 1) bc = this._pushInst(this.box, bc, fx, wy + 0.04, fy, 1.02, 0.18, 0.26, 0.62, 0.46, 0.28, i * 0.7, 0, 0);
+      else if (fk === 2) pc = this._pushInst(this.puff, pc, fx, wy + 0.04, fy, 0.58, 0.38, 0.48, 0.92, 0.78, 0.52, i * 0.9, 0, 0);
+      else if (fk === 3) pc = this._pushInst(this.puff, pc, fx, wy + 0.04, fy, 0.48, 0.42, 0.48, 0.48, 0.84, 0.40, 0, 0, 0.08);
+      else bc = this._pushInst(this.box, bc, fx, wy + 0.06, fy, 0.94, 0.22, 0.52, 0.86, 0.40, 0.34, i * 1.2, 0, 0);
     }
 
-    // Castaways (age-scaled silhouettes, dialect-tinted garments, pregnancy silhouette)
+    // Sailing wooden rafts with billowing cloth sails!
+    for (let i = 0; i < raftCount; i++) {
+      const o = i * RAFT_STRIDE;
+      const rx = rafts[o + 1], ry = rafts[o + 2], heading = rafts[o + 3];
+      const hue = rafts[o + 8], wPhase = rafts[o + 9];
+      const bob = Math.sin(timeSec * 3.0 + wPhase) * 0.08;
+      const [sr, sg, sb] = driftHslToRgb(hue, 0.62, 0.62);
+      // Lashed timber deck
+      bc = this._pushInst(this.box, bc, rx, 0.08 + bob, ry, 1.55, 0.22, 2.25, 0.64, 0.44, 0.26, -heading + 1.57, 0, 0);
+      // Mast
+      bc = this._pushInst(this.box, bc, rx, 0.26 + bob, ry, 0.14, 2.35, 0.14, 0.46, 0.32, 0.20, 0, 0, 0);
+      // Billowing cloth sail (cream base + island dye band)
+      bc = this._pushInst(this.box, bc, rx, 0.95 + bob, ry, 1.38, 1.35, 0.16, 0.98, 0.95, 0.86, -heading + 1.57, 0, 0.28);
+      bc = this._pushInst(this.box, bc, rx, 1.48 + bob, ry, 1.40, 0.38, 0.18, sr, sg, sb, -heading + 1.57, 0, 0.28);
+      // Pennant at masthead
+      cc = this._pushInst(this.cone, cc, rx, 2.48 + bob, ry, 0.30, 0.42, 0.30, sr, sg, sb, -heading, 0.05, 0.35);
+    }
+
+    // Castaways (storybook dyes, rounded puff heads, hair/hat accents, age-scaled silhouettes)
     const fid = focus[F_ACTIVE] > 0.5 ? Number(focus[F_ID]) : 0;
+    const clothPalette = [
+      [0.88, 0.46, 0.36], // terracotta
+      [0.30, 0.56, 0.78], // coastal cobalt
+      [0.42, 0.68, 0.52], // sage
+      [0.92, 0.72, 0.32], // saffron
+      [0.92, 0.88, 0.78], // linen cream
+    ];
     for (let i = 0; i < agentCount; i++) {
       const o = i * AGENT_STRIDE;
       const id = agents[o];
       const fx = agents[o + 1], fy = agents[o + 2], wy = agents[o + 3];
-      const age = agents[o + 4], sex = agents[o + 5], stage = agents[o + 6];
-      const isl = agents[o + 7], health = agents[o + 9], preg = agents[o + 10];
-      const sc = stage === 0 ? 0.42 : stage === 1 ? 0.62 : stage === 2 ? 0.82 : 1.0;
+      const sex = agents[o + 5], stage = agents[o + 6];
+      const isl = Math.round(agents[o + 7]), health = agents[o + 9], preg = agents[o + 10];
+      const sc = stage === 0 ? 0.46 : stage === 1 ? 0.66 : stage === 2 ? 0.84 : 1.04;
       const bob = Math.abs(Math.sin(timeSec * 4.5 + id * 1.7)) * 0.08 * sc;
       const belly = preg > 0.15 ? 1.0 + preg * 0.38 : 1.0;
 
-      let cr = sex === 0 ? 0.86 : 0.32;
-      let cg = sex === 0 ? 0.52 : 0.62;
-      let cb = sex === 0 ? 0.42 : 0.78;
-      if (isl % 2 === 1) { cr = Math.min(1, cr + 0.08); cb = Math.max(0.2, cb - 0.08); }
-      if (health === 2) { cr = 0.94; cg = 0.26; cb = 0.24; }
+      const dye = clothPalette[(isl + (sex === 0 ? 0 : 1)) % clothPalette.length];
+      let cr = dye[0], cg = dye[1], cb = dye[2];
+      if (health === 2) { cr = 0.94; cg = 0.28; cb = 0.26; }
       if (id === fid) { cr = 1.0; cg = 0.88; cb = 0.32; }
 
-      bc = this._pushInst(this.box, bc, fx, wy + bob, fy, 0.42 * sc * belly, 0.78 * sc, 0.42 * sc * belly, cr, cg, cb, id * 0.4);
-      bc = this._pushInst(this.box, bc, fx, wy + bob + 0.78 * sc, fy, 0.32 * sc, 0.32 * sc, 0.32 * sc, 0.92, 0.78, 0.62, 0);
+      bc = this._pushInst(this.box, bc, fx, wy + bob, fy, 0.44 * sc * belly, 0.76 * sc, 0.44 * sc * belly, cr, cg, cb, id * 0.4, 0, 0);
+      pc = this._pushInst(this.puff, pc, fx, wy + bob + 0.74 * sc, fy, 0.38 * sc, 0.38 * sc, 0.38 * sc, 0.96, 0.83, 0.68, 0, 0, 0);
+      // Warm sunhat / hair cap
+      pc = this._pushInst(this.puff, pc, fx, wy + bob + 0.92 * sc, fy, 0.42 * sc, 0.22 * sc, 0.42 * sc, sex === 0 ? 0.28 : 0.22, 0.20, 0.18, 0, 0, 0);
     }
 
-    // Wildlife (prey / beast) & seabirds
+    // Wildlife & animated flapping V-wing seagulls
     for (let i = 0; i < wildlifeCount; i++) {
       const o = i * WILDLIFE_STRIDE;
       const fx = wildlife[o], fy = wildlife[o + 1], wy = wildlife[o + 2];
       const kind = wildlife[o + 3], phase = wildlife[o + 5], heading = wildlife[o + 6];
       if (kind === 0) {
-        bc = this._pushInst(this.box, bc, fx, wy + 0.08 + Math.abs(Math.sin(phase)) * 0.08, fy, 0.36, 0.34, 0.54, 0.78, 0.62, 0.40, heading);
+        // Gentle woodland deer / prey
+        pc = this._pushInst(this.puff, pc, fx, wy + 0.08 + Math.abs(Math.sin(phase)) * 0.08, fy, 0.42, 0.36, 0.62, 0.86, 0.70, 0.46, heading, 0, 0);
+        pc = this._pushInst(this.puff, pc, fx + Math.cos(heading) * 0.26, wy + 0.28, fy + Math.sin(heading) * 0.26, 0.24, 0.24, 0.24, 0.92, 0.78, 0.56, heading, 0, 0);
       } else if (kind === 1) {
-        bc = this._pushInst(this.box, bc, fx, wy + 0.08, fy, 0.62, 0.58, 0.88, 0.22, 0.16, 0.16, heading);
+        // Deep-forest boar / beast
+        pc = this._pushInst(this.puff, pc, fx, wy + 0.06, fy, 0.68, 0.58, 0.92, 0.28, 0.22, 0.22, heading, 0, 0);
       } else {
-        const wing = 0.95 + Math.sin(timeSec * 8.0 + phase) * 0.25;
-        bc = this._pushInst(this.box, bc, fx, wy, fy, wing, 0.10, 0.34, 0.96, 0.98, 1.0, heading);
+        // White Ghibli seagull with two gently flapping wings!
+        const flap = Math.sin(timeSec * 6.8 + phase) * 0.22;
+        const perpX = -Math.sin(heading) * 0.34;
+        const perpZ = Math.cos(heading) * 0.34;
+        bc = this._pushInst(this.box, bc, fx + perpX, wy + flap, fy + perpZ, 0.68, 0.08, 0.24, 0.99, 0.99, 0.97, -heading + 0.25, 0.08, 0);
+        bc = this._pushInst(this.box, bc, fx - perpX, wy + flap, fy - perpZ, 0.68, 0.08, 0.24, 0.99, 0.99, 0.97, -heading - 0.25, 0.08, 0);
+        pc = this._pushInst(this.puff, pc, fx, wy - 0.04, fy, 0.22, 0.16, 0.40, 0.98, 0.97, 0.94, -heading, 0.08, 0);
       }
     }
 
-    // Render instanced meshes
+    // Draw instanced pools
     gl.useProgram(this.instProg);
     gl.uniformMatrix4fv(gl.getUniformLocation(this.instProg, 'uViewProj'), false, this.vpMatrix);
     gl.uniform3fv(gl.getUniformLocation(this.instProg, 'uSunDir'), sunDir);
     gl.uniform1f(gl.getUniformLocation(this.instProg, 'uNight'), night);
     gl.uniform3fv(gl.getUniformLocation(this.instProg, 'uCamPos'), eye);
-    gl.uniform1f(gl.getUniformLocation(this.instProg, 'uEmissive'), 0.0);
+    gl.uniform1f(gl.getUniformLocation(this.instProg, 'uTime'), timeSec);
 
-    gl.bindVertexArray(this.box.vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.box.instBuf);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.box.data.subarray(0, bc * 10));
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, this.box.vertCount, bc);
+    const drawPool = (pool, count) => {
+      if (count <= 0) return;
+      gl.bindVertexArray(pool.vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, pool.instBuf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, pool.data.subarray(0, count * 12));
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, pool.vertCount, count);
+    };
+    drawPool(this.box, bc);
+    drawPool(this.cone, cc);
+    drawPool(this.puff, pc);
 
-    gl.bindVertexArray(this.cone.vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.cone.instBuf);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.cone.data.subarray(0, cc * 10));
-    gl.uniform1f(gl.getUniformLocation(this.instProg, 'uEmissive'), ec > 0 ? 0.10 : 0.0);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, this.cone.vertCount, cc);
-
-    // 4. Translucent animated ocean surface
+    // 4. Translucent rolling ocean with caustics & dual cel-shaded surf ribbons
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
@@ -547,20 +690,89 @@ export class DriftRenderer {
     gl.uniform1f(gl.getUniformLocation(this.waterProg, 'uWeather'), weather);
     gl.uniform3fv(gl.getUniformLocation(this.waterProg, 'uCamPos'), eye);
     gl.uniform3fv(gl.getUniformLocation(this.waterProg, 'uSunDir'), sunDir);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.drawArrays(gl.TRIANGLES, 0, this.waterVertCount);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
 
-    // 5. Crisp 2D HUD overlay
-    this._renderHud(snapshot, dtSec);
+    // 5. Storybook 2D HUD overlay
+    this._renderHud(snapshot, timeSec, dtSec);
   }
 
-  _renderHud(snapshot, dtSec) {
+  _renderHud(snapshot, timeSec, dtSec) {
     const ctx = this.hudCtx;
     ctx.clearRect(0, 0, this.viewW, this.viewH);
-    const { islands, islandCount, telemetry, focus, agents, agentCount } = snapshot;
+    const { islands, islandCount, telemetry, focus, agents, agentCount, rafts, raftCount } = snapshot;
+    const night = Number(telemetry[T_NIGHT_FACTOR]) || 0;
+    const weather = Math.round(telemetry[T_WEATHER_KIND]) || 0;
 
-    // Island nameplate pills
+    // Ghibli breeze motes (daytime petals/pollen), rain streaks, or twilight fireflies (蛍)
+    if (weather === 2 || weather === 3) {
+      ctx.strokeStyle = weather === 3 ? 'rgba(220, 240, 248, 0.38)' : 'rgba(215, 238, 244, 0.25)';
+      ctx.lineWidth = weather === 3 ? 1.4 : 1.0;
+      const drops = weather === 3 ? 52 : 28;
+      ctx.beginPath();
+      for (let i = 0; i < drops; i++) {
+        const px = ((i * 197 + timeSec * (weather === 3 ? 420 : 190)) % (this.viewW + 120)) - 60;
+        const py = ((i * 113 + timeSec * (weather === 3 ? 680 : 420)) % (this.viewH + 80)) - 40;
+        ctx.moveTo(px, py);
+        ctx.lineTo(px - 6, py + (weather === 3 ? 22 : 13));
+      }
+      ctx.stroke();
+    } else if (night > 0.35) {
+      // Soft glowing fireflies drifting over living islands
+      for (let i = 0; i < islandCount; i++) {
+        const o = i * ISLAND_STRIDE;
+        if (islands[o + ISL_ALIVE] < 0.5) continue;
+        const cx = islands[o + ISL_CX], cy = islands[o + ISL_CY];
+        for (let k = 0; k < 5; k++) {
+          const ang = timeSec * 0.45 + i * 2.1 + k * 1.25;
+          const p = this.projectToScreen(cx + Math.cos(ang) * (4.5 + k * 1.4), 2.5 + Math.sin(ang * 1.7) * 0.9, cy + Math.sin(ang) * (4.5 + k * 1.4));
+          if (!p) continue;
+          const pulse = (0.35 + 0.65 * Math.sin(timeSec * 3.8 + k * 2.3 + i)) * night;
+          const gr = ctx.createRadialGradient(p[0], p[1], 0.5, p[0], p[1], 9);
+          gr.addColorStop(0, `rgba(255, 248, 156, ${0.85 * pulse})`);
+          gr.addColorStop(1, 'rgba(180, 255, 130, 0)');
+          ctx.fillStyle = gr;
+          ctx.beginPath();
+          ctx.arc(p[0], p[1], 9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else {
+      // Gentle sunlit drifting pollen / breeze motes
+      for (const m of this.motes) {
+        m.x = (m.x + m.sp * dtSec) % 1.0;
+        const px = m.x * this.viewW;
+        const py = ((m.y + Math.sin(timeSec * 0.7 + m.ph) * 0.03) % 1.0) * this.viewH;
+        const alpha = (0.22 + 0.20 * Math.sin(timeSec * 1.6 + m.ph)) * (1 - night * 0.7);
+        ctx.fillStyle = `rgba(255, 252, 232, ${alpha})`;
+        ctx.beginPath();
+        ctx.arc(px, py, m.sz, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // White V-wake foam trails behind sailing wooden rafts
+    ctx.strokeStyle = 'rgba(250, 252, 248, 0.72)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < raftCount; i++) {
+      const o = i * RAFT_STRIDE;
+      const rx = rafts[o + 1], ry = rafts[o + 2], hd = rafts[o + 3];
+      const backX = rx - Math.cos(hd) * 2.8;
+      const backZ = ry - Math.sin(hd) * 2.8;
+      const p0 = this.projectToScreen(rx, 0.16, ry);
+      const pL = this.projectToScreen(backX - Math.sin(hd) * 1.4, 0.14, backZ + Math.cos(hd) * 1.4);
+      const pR = this.projectToScreen(backX + Math.sin(hd) * 1.4, 0.14, backZ - Math.cos(hd) * 1.4);
+      if (p0 && pL && pR) {
+        ctx.beginPath();
+        ctx.moveTo(pL[0], pL[1]);
+        ctx.lineTo(p0[0], p0[1]);
+        ctx.lineTo(pR[0], pR[1]);
+        ctx.stroke();
+      }
+    }
+
+    // Warm parchment-tinted island nameplate pills
     this.lastIslandPills = [];
     const disActive = telemetry[T_DISASTER_ACTIVE] > 0.5;
     const disIsl = Number(telemetry[T_DISASTER_ISLAND]);
@@ -572,32 +784,34 @@ export class DriftRenderer {
       const cx = islands[o + ISL_CX], cy = islands[o + ISL_CY];
       const pop = Math.round(islands[o + ISL_POP]);
       const alive = islands[o + ISL_ALIVE] > 0.5;
+      const contacted = (islands[o + ISL_CONTACTS] | 0) > 0;
       const nm = islandDisplayName(islands[o + ISL_NAME_SEED] >>> 0, islands[o + ISL_ARCH], i);
-      const p = this.projectToScreen(cx, 7.2, cy);
+      const p = this.projectToScreen(cx, 7.6, cy);
       if (!p) continue;
-      const label = alive ? `${nm} ${pop}人` : `${nm}・無人`;
-      const tw = ctx.measureText(label).width + 16;
-      const rx = p[0] - tw * 0.5, ry = p[1] - 11;
+      const sailMark = contacted ? ' ⛵' : '';
+      const label = alive ? `${nm} ${pop}人${sailMark}` : `${nm}・無人`;
+      const tw = ctx.measureText(label).width + 18;
+      const rx = p[0] - tw * 0.5, ry = p[1] - 11.5;
       ctx.fillStyle = disActive && disIsl === i
-        ? 'rgba(180, 56, 40, 0.85)'
-        : alive ? 'rgba(12, 26, 38, 0.68)' : 'rgba(42, 46, 52, 0.65)';
+        ? 'rgba(176, 58, 42, 0.88)'
+        : alive ? 'rgba(14, 34, 46, 0.72)' : 'rgba(54, 58, 62, 0.68)';
       ctx.beginPath();
-      ctx.roundRect(rx, ry, tw, 22, 11);
+      ctx.roundRect(rx, ry, tw, 23, 11.5);
       ctx.fill();
-      ctx.strokeStyle = alive ? 'rgba(130, 220, 232, 0.42)' : 'rgba(190, 190, 195, 0.35)';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = alive ? 'rgba(242, 207, 141, 0.56)' : 'rgba(210, 208, 200, 0.35)';
+      ctx.lineWidth = 1.1;
       ctx.stroke();
-      ctx.fillStyle = alive ? '#eef9fc' : '#c8ced4';
+      ctx.fillStyle = alive ? '#fbf7ee' : '#d6d2c8';
       ctx.fillText(label, p[0], p[1] + 0.5);
-      this.lastIslandPills.push({ x: rx, y: ry, w: tw, h: 22, islandId: i, cx, cy });
+      this.lastIslandPills.push({ x: rx, y: ry, w: tw, h: 23, islandId: i, cx, cy });
     }
 
     // Focus ring & partner arc
     if (focus[F_ACTIVE] > 0.5) {
       const fp = this.projectToScreen(focus[F_FX], focus[F_WY] + 1.5, focus[F_FY]);
       if (fp) {
-        ctx.strokeStyle = 'rgba(255, 228, 102, 0.92)';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(255, 232, 118, 0.96)';
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
         ctx.arc(fp[0], fp[1], 14, 0, Math.PI * 2);
         ctx.stroke();
@@ -605,7 +819,7 @@ export class DriftRenderer {
       if (focus[F_PARTNER_ALIVE] > 0.5 && fp) {
         const pp = this.projectToScreen(focus[F_PARTNER_FX], focus[F_PARTNER_WY] + 1.2, focus[F_PARTNER_FY]);
         if (pp) {
-          ctx.strokeStyle = 'rgba(255, 196, 140, 0.62)';
+          ctx.strokeStyle = 'rgba(255, 208, 150, 0.72)';
           ctx.setLineDash([4, 4]);
           ctx.beginPath();
           ctx.moveTo(fp[0], fp[1]);
@@ -629,9 +843,9 @@ export class DriftRenderer {
       const t = r.age / r.maxAge;
       ctx.strokeStyle = r.color;
       ctx.globalAlpha = 1 - t;
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.arc(p[0], p[1], 8 + t * 52, 0, Math.PI * 2);
+      ctx.arc(p[0], p[1], 8 + t * 56, 0, Math.PI * 2);
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
@@ -640,7 +854,7 @@ export class DriftRenderer {
     const findAgentPos = (id) => {
       for (let i = 0; i < agentCount; i++) {
         const o = i * AGENT_STRIDE;
-        if (agents[o] === id) return [agents[o + 1], agents[o + 3] + 1.8, agents[o + 2]];
+        if (agents[o] === id) return [agents[o + 1], agents[o + 3] + 1.9, agents[o + 2]];
       }
       return null;
     };
@@ -657,6 +871,9 @@ export class DriftRenderer {
       ctx.beginPath();
       ctx.roundRect(bx, by, w, 24, 10);
       ctx.fill();
+      ctx.strokeStyle = 'rgba(242, 207, 141, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
       ctx.fillStyle = fg;
       ctx.textAlign = 'center';
       ctx.fillText(msg, bx + w * 0.5, by + 12.5);
@@ -671,12 +888,12 @@ export class DriftRenderer {
       }
       ctx.globalAlpha = Math.min(1, (b.ttl - b.age) * 1.4);
       if (b.kind === 'direct') {
-        drawBubble(findAgentPos(b.aId), b.textA, 'rgba(18, 42, 54, 0.88)', '#eef8fb', 28);
-        drawBubble(findAgentPos(b.bId), b.textB, 'rgba(34, 48, 40, 0.88)', '#edf9ef', 0);
+        drawBubble(findAgentPos(b.aId), b.textA, 'rgba(20, 48, 62, 0.90)', '#fbf7ee', 28);
+        drawBubble(findAgentPos(b.bId), b.textB, 'rgba(38, 62, 48, 0.90)', '#f4fbf2', 0);
       } else if (b.kind === 'reply') {
-        drawBubble(findAgentPos(b.aId), b.text, 'rgba(255, 245, 210, 0.94)', '#1d2226', 0);
+        drawBubble(findAgentPos(b.aId), b.text, 'rgba(255, 248, 224, 0.96)', '#1d2428', 0);
       } else {
-        drawBubble(findAgentPos(b.aId), b.text, 'rgba(24, 34, 46, 0.82)', '#e8f1f6', 0);
+        drawBubble(findAgentPos(b.aId), b.text, 'rgba(22, 38, 52, 0.84)', '#f6f2e8', 0);
       }
       ctx.globalAlpha = 1;
     }

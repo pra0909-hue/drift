@@ -96,6 +96,11 @@ impl DriftWorld {
         let mut remove_wildlife: Vec<usize> = Vec::new();
 
         for idx in 0..self.agents.len() {
+            if self.agents[idx].boarding_raft_id != 0 {
+                self.agents[idx].age_years += dt_years;
+                self.agents[idx].walk_phase += 0.12;
+                continue;
+            }
             let is_focused = self.agents[idx].id == focused_id;
             let iid = self.agents[idx].island_id as usize;
             if iid >= self.island_count {
@@ -703,6 +708,7 @@ impl DriftWorld {
                                 bravery: self.evo_rng.range_f64(0.15, 0.85) as f32,
                                 dir_hint: 1,
                                 walk_phase: 0.0,
+                                boarding_raft_id: 0,
                             });
                             if !self.islands[iid].first_birth_logged {
                                 self.islands[iid].first_birth_logged = true;
