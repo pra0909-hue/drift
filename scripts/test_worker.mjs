@@ -17,11 +17,11 @@ async function call(path, opts = {}) {
 const h = await call('/api/health');
 assert.equal(h.status, 200);
 assert.equal(h.json.service, 'drift-islands');
-assert.equal(h.json.version, '0.2.0');
+assert.equal(h.json.version, '0.2.1');
 assert.equal(h.json.default_model, 'gemini-4-hydrogen');
 assert.equal(h.json.asset_ref, 'testsha');
 
-// 2. /api/chat adult continuity + jargon sanitizer
+// 2. /api/chat adult continuity + jargon sanitizer + no double tail
 const c1 = await call('/api/chat', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
@@ -39,7 +39,24 @@ const c1 = await call('/api/chat', {
 });
 assert.equal(c1.status, 200);
 assert.ok(c1.json.reply.includes('入道雲が大きいな'), `expected continuity: ${c1.json.reply}`);
+assert.equal(/ねね。|かよ。/.test(c1.json.reply), false, `double tail in c1: ${c1.json.reply}`);
 assert.equal(FORBIDDEN.test(c1.json.reply), false);
+
+const c1Nb = await call('/api/chat', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    user_message: '今の話は？',
+    perception: {
+      name: 'カミナ',
+      age_years: 26,
+      sex: 0,
+      recent_neighbor: '潮風が心地いいね。',
+    },
+  }),
+});
+assert.equal(c1Nb.status, 200);
+assert.equal(/ねね。|かよ。/.test(c1Nb.json.reply), false, `double tail in c1Nb: ${c1Nb.json.reply}`);
 
 // 3. /api/chat child-safe rewrite
 const c2 = await call('/api/chat', {
@@ -52,6 +69,7 @@ const c2 = await call('/api/chat', {
 });
 assert.equal(c2.status, 200);
 assert.equal(c2.json.reply.includes('丸木筏'), false, `child reply kept hard kanji: ${c2.json.reply}`);
+assert.equal(/ねね。|かよ。/.test(c2.json.reply), false, `double tail in c2: ${c2.json.reply}`);
 assert.equal(FORBIDDEN.test(c2.json.reply), false);
 
 // 4. /api/chat invalid 400

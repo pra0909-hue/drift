@@ -34,9 +34,11 @@ pub extern "C" fn drift_fast_forward_years(ptr: *mut DriftWorld, years: u32) {
 }
 
 #[no_mangle]
-pub extern "C" fn drift_step_realtime(ptr: *mut DriftWorld, dt_sec: f64, speed_mult: f64) {
+pub extern "C" fn drift_step_realtime(ptr: *mut DriftWorld, dt_sec: f64, speed_mult: f64) -> u32 {
     if let Some(w) = unsafe { ptr.as_mut() } {
-        w.step_realtime(dt_sec, speed_mult);
+        w.step_realtime(dt_sec, speed_mult)
+    } else {
+        0
     }
 }
 

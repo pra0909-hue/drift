@@ -124,7 +124,7 @@ impl DriftWorld {
             target_y: ty as f32,
             heading,
             progress: 0.0,
-            speed: 0.40,
+            speed: 0.62,
             hp: 1.0,
             sail_hue,
             wake_phase: 0.0,

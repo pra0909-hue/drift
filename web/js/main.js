@@ -1,4 +1,4 @@
-// DRIFT v0.2 — Main Application Loop (zero dependencies)
+// DRIFT v0.2.1 — Main Application Loop (zero dependencies)
 
 import {
   DRIFT_GRID, TELEMETRY_LEN, ISLAND_STRIDE, TILE_STRIDE, STRUCT_STRIDE, FLOTSAM_STRIDE,
@@ -29,10 +29,13 @@ class DriftApp {
     this.selectedTool = 0;
     this.history = [];
     this.lastHistYear = 0;
+    this.lastChartLen = -1;
     this.lastFrameMs = 0;
     this.lastUiMs = 0;
+    this.lastFloraMs = 0;
     this.lastChronSeq = -1;
     this.terrainDirty = true;
+    this.islandCardNodes = [];
     this.dragging = false;
     this.dragMoved = false;
     this.lastPointer = [0, 0];
@@ -118,9 +121,25 @@ class DriftApp {
     this.renderer.focusOverview();
     const snap = this._readSnapshot();
     this.renderer.updateTerrain(snap.tiles, snap.islands);
+    this.renderer.updateFlora(snap.tiles);
     this.terrainDirty = false;
+    this.lastFloraMs = performance.now();
+    this.lastChartLen = -1;
+    this._islandCardNodes = [];
     this._recordHistory(snap);
     this._refreshUi(snap, performance.now());
+  }
+
+  _setDrawerCollapsed(collapsed) {
+    document.body.classList.toggle('drawer-collapsed', Boolean(collapsed));
+  }
+
+  _updateDrawerOpenLabel(snap) {
+    const btn = $('drawerOpenBtn');
+    if (!btn) return;
+    const active = snap && snap.focus && snap.focus[0] > 0.5;
+    const nm = active ? ($('focusName')?.textContent || '').trim() : '';
+    btn.textContent = nm && nm !== '—' ? `⟨ 情報（${nm}）` : '⟨ 情報';
   }
 
   _readSnapshot() {
@@ -175,15 +194,20 @@ class DriftApp {
     document.querySelectorAll('.tab-panel').forEach((p) => {
       p.classList.toggle('active', p.id === `tab-${tabName}`);
     });
+    if (tabName === 'ecology') {
+      this._drawChart();
+      this.lastChartLen = this.history.length;
+    }
   }
 
   jumpToAgent(id) {
     if (!this.wasm.drift_focus_by_id(this.ptr, id)) return;
     this.renderer.followFocus = true;
-    this.renderer.distance = 34;
+    this.renderer.distance = 17.5;
     this._switchTab('dialogue');
     const snap = this._readSnapshot();
     this.dialogue.updateFromState(snap.focus, snap.telemetry, snap.overheard, performance.now(), true);
+    this._updateDrawerOpenLabel(snap);
   }
 
   _recordHistory(snap) {
@@ -326,9 +350,67 @@ class DriftApp {
       db.classList.remove('show');
     }
 
-    // Island cards
+    // Island cards (zero-thrash: create DOM once per world / island count, mutate in place)
     const il = $('islandList');
-    il.innerHTML = '';
+    if (this.islandCardNodes.length !== snap.islandCount) {
+      il.innerHTML = '';
+      this.islandCardNodes = [];
+      for (let i = 0; i < snap.islandCount; i++) {
+        const card = document.createElement('div');
+        card.className = 'island-card';
+        card.innerHTML = `
+          <div class="isl-head">
+            <span class="isl-title"></span>
+            <span class="isl-arch"></span>
+          </div>
+          <div class="isl-stats">
+            <span class="s-pop"></span>
+            <span class="s-fire"></span>
+            <span class="s-hut"></span>
+            <span class="s-prey"></span>
+            <span class="s-gen"></span>
+            <span class="s-voy" style="display:none;"></span>
+          </div>
+          <div class="isl-actions">
+            <button type="button" class="isl-cam-btn">寄る</button>
+            <button type="button" class="isl-foc-btn">一人を注目</button>
+          </div>
+        `;
+        const entry = {
+          card,
+          title: card.querySelector('.isl-title'),
+          arch: card.querySelector('.isl-arch'),
+          sPop: card.querySelector('.s-pop'),
+          sFire: card.querySelector('.s-fire'),
+          sHut: card.querySelector('.s-hut'),
+          sPrey: card.querySelector('.s-prey'),
+          sGen: card.querySelector('.s-gen'),
+          sVoy: card.querySelector('.s-voy'),
+          focBtn: card.querySelector('.isl-foc-btn'),
+          cx: 0,
+          cy: 0,
+        };
+        card.querySelector('.isl-cam-btn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.renderer.focusIsland(entry.cx, entry.cy);
+        });
+        entry.focBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const fid = this.wasm.drift_focus_island_rep(this.ptr, i);
+          if (fid) {
+            this.renderer.followFocus = true;
+            this.renderer.distance = 17.5;
+            $('followBtn')?.classList.add('active');
+            this._setDrawerCollapsed(false);
+            this._switchTab('dialogue');
+            this._refreshUi(this._readSnapshot(), performance.now());
+          }
+        });
+        card.addEventListener('click', () => this.renderer.focusIsland(entry.cx, entry.cy));
+        il.appendChild(card);
+        this.islandCardNodes.push(entry);
+      }
+    }
     for (let i = 0; i < snap.islandCount; i++) {
       const o = i * ISLAND_STRIDE;
       const arch = Math.round(snap.islands[o + ISL_ARCH]);
@@ -344,45 +426,24 @@ class DriftApp {
       const voyages = Math.round(snap.islands[o + ISL_VOYAGES]);
       const nm = islandDisplayName(snap.islands[o + ISL_NAME_SEED] >>> 0, arch, i);
 
-      const card = document.createElement('div');
-      card.className = `island-card${alive ? '' : ' extinct'}`;
-      card.innerHTML = `
-        <div class="isl-head">
-          <span class="isl-title">${ARCH_BADGES[arch] || '🏝'} ${nm}${contacts > 0 ? ' ⛵' : ''}</span>
-          <span class="isl-arch">${ARCH_NAMES[arch] || ''}</span>
-        </div>
-        <div class="isl-stats">
-          <span>${alive ? `${ipop}人（最高${peak}）` : `無人（最盛期${peak}）`}</span>
-          <span>🔥${fires}</span>
-          <span>⌂${huts}</span>
-          <span>獲物${prey}</span>
-          <span>第${maxGen || 1}世代</span>
-          ${voyages > 0 ? `<span>⛵${voyages}</span>` : ''}
-        </div>
-        <div class="isl-actions">
-          <button type="button" class="isl-cam-btn">寄る</button>
-          ${alive ? '<button type="button" class="isl-foc-btn">一人を注目</button>' : ''}
-        </div>
-      `;
-      card.querySelector('.isl-cam-btn').addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.renderer.focusIsland(cx, cy);
-      });
-      const fb = card.querySelector('.isl-foc-btn');
-      if (fb) {
-        fb.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const fid = this.wasm.drift_focus_island_rep(this.ptr, i);
-          if (fid) {
-            this.renderer.followFocus = true;
-            this.renderer.distance = 34;
-            this._switchTab('dialogue');
-            this._refreshUi(this._readSnapshot(), performance.now());
-          }
-        });
+      const node = this.islandCardNodes[i];
+      node.cx = cx;
+      node.cy = cy;
+      node.card.className = `island-card${alive ? '' : ' extinct'}`;
+      node.title.textContent = `${ARCH_BADGES[arch] || '🏝'} ${nm}${contacts > 0 ? ' ⛵' : ''}`;
+      node.arch.textContent = ARCH_NAMES[arch] || '';
+      node.sPop.textContent = alive ? `${ipop}人（最高${peak}）` : `無人（最盛期${peak}）`;
+      node.sFire.textContent = `🔥${fires}`;
+      node.sHut.textContent = `⌂${huts}`;
+      node.sPrey.textContent = `獲物${prey}`;
+      node.sGen.textContent = `第${maxGen || 1}世代`;
+      if (voyages > 0) {
+        node.sVoy.style.display = 'inline';
+        node.sVoy.textContent = `⛵${voyages}`;
+      } else {
+        node.sVoy.style.display = 'none';
       }
-      card.addEventListener('click', () => this.renderer.focusIsland(cx, cy));
-      il.appendChild(card);
+      node.focBtn.style.display = alive ? 'inline-block' : 'none';
     }
 
     // Chronicle
@@ -419,7 +480,7 @@ class DriftApp {
       }
     }
 
-    // Ecology metrics & chart
+    // Ecology metrics & chart (redraw chart only when active tab and history changed)
     if ($('ecoVoyage')) {
       $('ecoVoyage').textContent = `${Math.round(t[T_TOTAL_VOYAGES])} / ${Math.round(t[T_TOTAL_FIRST_CONTACTS])} / ${Math.round(t[T_TOTAL_RECOLONIZATIONS])}`;
     }
@@ -429,7 +490,10 @@ class DriftApp {
     $('ecoBD').textContent = `${Math.round(t[T_TOTAL_BIRTHS])} / ${Math.round(t[T_TOTAL_DEATHS])}`;
     $('ecoHuts').textContent = String(Math.round(t[T_TOTAL_HUTS]));
     $('ecoGuard').textContent = `${Math.round(t[T_GUARD_BLOCKED])} / ${Math.round(t[T_SRP_OOV])}`;
-    this._drawChart();
+    if ($('tab-ecology')?.classList.contains('active') && this.history.length !== this.lastChartLen) {
+      this._drawChart();
+      this.lastChartLen = this.history.length;
+    }
 
     if (t[T_ALL_EXTINCT] > 0.5 && !this.epilogueDismissed) {
       const epYr = Math.round(t[T_EPILOGUE_YEAR]);
@@ -441,10 +505,14 @@ class DriftApp {
     }
 
     this.dialogue.updateFromState(snap.focus, snap.telemetry, snap.overheard, nowMs, true);
+    this._updateDrawerOpenLabel(snap);
   }
 
   _bindEvents() {
     window.addEventListener('resize', () => this.renderer.resize());
+
+    $('drawerCloseBtn')?.addEventListener('click', () => this._setDrawerCollapsed(true));
+    $('drawerOpenBtn')?.addEventListener('click', () => this._setDrawerCollapsed(false));
 
     document.querySelectorAll('.tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => this._switchTab(btn.dataset.tab));
@@ -462,7 +530,9 @@ class DriftApp {
       this.terrainDirty = true;
       const snap = this._readSnapshot();
       this.renderer.updateTerrain(snap.tiles, snap.islands);
+      this.renderer.updateFlora(snap.tiles);
       this.terrainDirty = false;
+      this.lastFloraMs = performance.now();
       this._recordHistory(snap);
       this._refreshUi(snap, performance.now());
     };
@@ -489,8 +559,9 @@ class DriftApp {
       const id = this.wasm.drift_focus_pick_interesting(this.ptr);
       if (id) {
         this.renderer.followFocus = true;
-        this.renderer.distance = 34;
+        this.renderer.distance = 17.5;
         $('followBtn').classList.add('active');
+        this._setDrawerCollapsed(false);
         this._switchTab('dialogue');
         this._refreshUi(this._readSnapshot(), performance.now());
       }
@@ -599,7 +670,9 @@ class DriftApp {
           document.querySelectorAll('.tool-btn').forEach((b) => b.classList.remove('active'));
           const snap = this._readSnapshot();
           this.renderer.updateTerrain(snap.tiles, snap.islands);
+          this.renderer.updateFlora(snap.tiles);
           this.terrainDirty = false;
+          this.lastFloraMs = performance.now();
           this._refreshUi(snap, performance.now());
         }
         return;
@@ -607,13 +680,14 @@ class DriftApp {
 
       const picked = this.wasm.drift_focus_nearest(this.ptr, wp[0], wp[1], 6.5);
       if (picked) {
+        this._setDrawerCollapsed(false);
         this._switchTab('dialogue');
         this._refreshUi(this._readSnapshot(), performance.now());
       }
     });
     cv.addEventListener('wheel', (e) => {
       e.preventDefault();
-      this.renderer.distance = Math.max(22, Math.min(185, this.renderer.distance + e.deltaY * 0.08));
+      this.renderer.distance = Math.max(8.0, Math.min(280.0, this.renderer.distance + e.deltaY * 0.1));
     }, { passive: false });
   }
 
@@ -621,11 +695,16 @@ class DriftApp {
     const dtSec = Math.min(0.1, (nowMs - this.lastFrameMs) / 1000);
     this.lastFrameMs = nowMs;
 
-    this.wasm.drift_step_realtime(this.ptr, dtSec, this.speedMult);
+    const stepped = this.wasm.drift_step_realtime(this.ptr, dtSec, this.speedMult);
     const snap = this._readSnapshot();
     if (this.terrainDirty) {
       this.renderer.updateTerrain(snap.tiles, snap.islands);
+      this.renderer.updateFlora(snap.tiles);
       this.terrainDirty = false;
+      this.lastFloraMs = nowMs;
+    } else if (stepped > 0 && nowMs - this.lastFloraMs >= 1500) {
+      this.renderer.updateFlora(snap.tiles);
+      this.lastFloraMs = nowMs;
     }
     this.renderer.render(snap, nowMs / 1000, dtSec);
 

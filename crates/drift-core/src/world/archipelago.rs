@@ -20,20 +20,20 @@ impl DriftWorld {
         for idx in 0..count {
             let arch = archs[idx];
             let radius = match arch {
-                0 => self.env_rng.range_f64(15.5, 19.0) as f32, // Jungle (generous)
-                1 => self.env_rng.range_f64(13.5, 17.0) as f32, // Reef
-                2 => self.env_rng.range_f64(14.5, 18.0) as f32, // Volcanic
-                3 => self.env_rng.range_f64(13.0, 15.8) as f32, // Atoll (compact)
-                _ => self.env_rng.range_f64(12.8, 15.5) as f32, // Barren
+                0 => self.env_rng.range_f64(19.5, 23.5) as f32, // Jungle (generous)
+                1 => self.env_rng.range_f64(17.0, 20.8) as f32, // Reef
+                2 => self.env_rng.range_f64(18.5, 22.5) as f32, // Volcanic
+                3 => self.env_rng.range_f64(16.8, 20.0) as f32, // Atoll
+                _ => self.env_rng.range_f64(16.2, 19.5) as f32, // Barren
             };
 
             let (cx, cy) = if count == 3 {
                 let ang = base_ang + (idx as f64) * (core::f64::consts::TAU / 3.0) + self.env_rng.range_f64(-0.18, 0.18);
-                let dist = n_f * 0.255;
+                let dist = n_f * 0.305;
                 (n_f * 0.5 + (ang.cos() as f32) * dist, n_f * 0.5 + (ang.sin() as f32) * dist)
             } else if count == 4 {
                 let ang = base_ang + (idx as f64) * (core::f64::consts::TAU / 4.0) + self.env_rng.range_f64(-0.14, 0.14);
-                let dist = n_f * 0.275;
+                let dist = n_f * 0.320;
                 (n_f * 0.5 + (ang.cos() as f32) * dist, n_f * 0.5 + (ang.sin() as f32) * dist)
             } else if idx == 0 {
                 (
@@ -42,11 +42,11 @@ impl DriftWorld {
                 )
             } else {
                 let ang = base_ang + ((idx - 1) as f64) * (core::f64::consts::TAU / 4.0) + self.env_rng.range_f64(-0.12, 0.12);
-                let dist = n_f * 0.315;
+                let dist = n_f * 0.365;
                 (n_f * 0.5 + (ang.cos() as f32) * dist, n_f * 0.5 + (ang.sin() as f32) * dist)
             };
 
-            let margin = radius + 4.0;
+            let margin = radius + 6.0;
             let cx = cx.clamp(margin, n_f - margin);
             let cy = cy.clamp(margin, n_f - margin);
             centers[idx] = (cx, cy, radius);
@@ -91,15 +91,15 @@ impl DriftWorld {
             };
         }
 
-        // Enforce >= 4-tile ocean buffer between any two island bounding rims
-        for _ in 0..16 {
+        // Enforce wide sweeping ocean straits (>= 24-tile rim buffer) between islands
+        for _ in 0..24 {
             let mut moved = false;
             for i in 0..count {
                 for j in (i + 1)..count {
                     let dx = centers[j].0 - centers[i].0;
                     let dy = centers[j].1 - centers[i].1;
                     let dist = (dx * dx + dy * dy).sqrt().max(0.01);
-                    let min_sep = centers[i].2 + centers[j].2 + 6.5;
+                    let min_sep = centers[i].2 + centers[j].2 + 24.0;
                     if dist < min_sep {
                         let push = (min_sep - dist) * 0.52;
                         let ux = dx / dist;
@@ -113,7 +113,7 @@ impl DriftWorld {
                 }
             }
             for i in 0..count {
-                let m = centers[i].2 + 3.0;
+                let m = centers[i].2 + 6.0;
                 centers[i].0 = centers[i].0.clamp(m, n_f - m);
                 centers[i].1 = centers[i].1.clamp(m, n_f - m);
                 self.islands[i].cx = centers[i].0;
@@ -233,11 +233,11 @@ impl DriftWorld {
             self.islands[idx].spring_y = sy;
 
             let water_reach = match arch {
-                0 => 14.0_f32,
-                2 => 12.5,
-                3 => 10.0,
-                1 => 10.5,
-                _ => 8.2,
+                0 => 18.0_f32,
+                2 => 16.5,
+                3 => 13.5,
+                1 => 14.0,
+                _ => 11.0,
             };
             for y in 0..n {
                 for x in 0..n {

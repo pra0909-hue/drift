@@ -355,7 +355,7 @@ pub struct DriftWorld {
 
 impl DriftWorld {
     pub fn new(seed: u32, grid_size: usize) -> Self {
-        let n = grid_size.clamp(64, 160);
+        let n = grid_size.clamp(64, 224);
         let cells = n * n;
         let mut w = Self {
             seed,
@@ -500,7 +500,7 @@ impl DriftWorld {
         if e <= 0.12 {
             0.0
         } else {
-            (e - 0.12) * 8.2
+            (e - 0.12) * 11.5
         }
     }
 

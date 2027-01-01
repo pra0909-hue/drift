@@ -1,5 +1,5 @@
 /**
- * DRIFT v0.2 Cloudflare Worker
+ * DRIFT v0.2.1 Cloudflare Worker
  * - Serves zero-dependency WebGL2 + Rust/WASM assets (env.ASSETS or edge-cached GitHub fallback)
  * - GET  /api/health     : Health, version, default model, and pinned asset ref
  * - POST /api/chat       : Focused castaway dialogue (optional Gemini API / BYOK + deterministic fallback)
@@ -123,6 +123,13 @@ function tailForVoice(age, sex) {
   return sex === 0 ? "もんさ。" : "のう。";
 }
 
+function cleanJoinVoice(body, tail) {
+  const b = String(body || "").trim().replace(/[。、！？」]+$/g, "");
+  if (!b) return tail;
+  if (/[よねなさかぞわだの]$/.test(b) || b.endsWith("もん")) return `${b}。`;
+  return `${b}${tail}`;
+}
+
 function synthesizeOfflineChat(userMsg, p) {
   const msg = String(userMsg || "").trim();
   const age = clampFloat(p.age_years, 0, 120, 24);
@@ -196,7 +203,7 @@ function synthesizeOfflineChat(userMsg, p) {
     sentiment = 0.12;
   }
 
-  let reply = `${body.replace(/[。、！？」]+$/g, "")}${tailForVoice(age, sex)}`;
+  let reply = cleanJoinVoice(body, tailForVoice(age, sex));
   reply = applyChildSafe(sanitizeJargon(reply), age);
   return { reply, sentiment, source: "cf-worker-uzu" };
 }
@@ -348,7 +355,7 @@ export default {
       return Response.json({
         status: "ok",
         service: "drift-islands",
-        version: "0.2.0",
+        version: "0.2.1",
         default_model: resolveModel(env, null),
         asset_ref: env.ASSET_GIT_REF || "main",
         llm_configured: Boolean(env.GEMINI_API_KEY),

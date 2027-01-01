@@ -12,6 +12,15 @@ impl DriftWorld {
         }
     }
 
+    /// Lightweight O(1) update for idle frames where no macro simulation tick fired.
+    pub fn sync_clock_and_vortex(&mut self) {
+        self.telemetry_packed[15] = self.night_factor();
+        self.telemetry_packed[30] = self.day_of_year as f64;
+        self.telemetry_packed[31] = self.day_seconds;
+        self.focus_packed[31] = self.focus_events as f64;
+        self.focus_packed[46] = self.focus_vortex_ttl as f64;
+    }
+
     pub fn sync_render_buffers(&mut self) {
         let n = self.n;
         let total_pop = self.agents.len() as u32;

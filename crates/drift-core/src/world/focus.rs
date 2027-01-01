@@ -221,7 +221,7 @@ impl DriftWorld {
 
     /// Real-time clock driver:
     /// `sim_seconds_per_macro_tick` = 1 year / 240 ticks = 131_400 s per macro tick (at 1x = real seconds!).
-    pub fn step_realtime(&mut self, real_dt_sec: f64, speed_mult: f64) {
+    pub fn step_realtime(&mut self, real_dt_sec: f64, speed_mult: f64) -> u32 {
         let clamped_dt = real_dt_sec.clamp(0.0, 0.5);
         let mult = speed_mult.clamp(0.0, 200_000.0);
 
@@ -234,8 +234,8 @@ impl DriftWorld {
         }
 
         if mult <= 0.0 {
-            self.sync_render_buffers();
-            return;
+            self.sync_clock_and_vortex();
+            return 0;
         }
 
         let sim_dt = clamped_dt * mult;
@@ -257,10 +257,10 @@ impl DriftWorld {
             guard_steps += 1;
         }
         if guard_steps == 0 {
-            // Keep smooth visual sway / vortex evaporation updated
-            self.sync_render_buffers();
+            self.sync_clock_and_vortex();
         } else {
             self.sync_render_buffers();
         }
+        guard_steps
     }
 }

@@ -67,7 +67,7 @@ for (const trig of DRIFT_TRIGGERS) {
     foc[F_ISL_POP] = 6; foc[F_ISL_FIRES] = 1;
     const out = generateDriftMonologue(foc, tel, trig, age + sex);
     assert.equal(out.trigger, trig);
-    assert.ok(out.text.length >= 8 && !/undefined|NaN|\.\.\.\.|。。/.test(out.text), `bad monologue: ${out.text}`);
+    assert.ok(out.text.length >= 8 && !/undefined|NaN|\.\.\.\.|。。|ねね。|かよ。|だだ。|なな。|よよ。|かか。/.test(out.text), `bad monologue: ${out.text}`);
     assert.equal(FORBIDDEN.test(out.text), false);
     if (age < 15) {
       const kc = driftCountKanji(out.text);
@@ -88,15 +88,18 @@ for (let topic = 1; topic <= 12; topic++) {
   assert.ok(driftCountKanji(ex.aText) <= 14);
 }
 
-// 5. Continuity + voyage reply + scheduler
+// 5. Continuity + voyage reply + no double tail + scheduler
 const fTest = new Float64Array(FOCUS_LEN);
 fTest[F_ACTIVE] = 1; fTest[F_ID] = 7; fTest[F_NAME_SEED] = 555; fTest[F_AGE] = 25; fTest[F_SEX] = 0;
 fTest[F_SATIETY] = 0.65; fTest[F_HYDRATION] = 0.65; fTest[F_WARMTH] = 0.65; fTest[F_GUT_TONE] = 0.2;
 const cont = generateOfflineCastawayReply('今の話は？', fTest, tel, { recentSelfSpeech: 'いい火種だ。' });
 assert.ok(cont.reply.includes('いい火種だ'));
+const nbCont = generateOfflineCastawayReply('今の話は？', fTest, tel, { recentNeighbor: '風がいいね。' });
+assert.equal(/ねね。|かよ。/.test(nbCont.reply), false, `double tail in continuity reply: ${nbCont.reply}`);
 tel[33] = 2; tel[34] = 1;
 const voyRep = generateOfflineCastawayReply('筏で別の島へ行けそう？', fTest, tel, {});
 assert.ok(voyRep.reply.includes('出会った'));
+assert.equal(/ねね。|かよ。/.test(voyRep.reply), false, `double tail in voyage reply: ${voyRep.reply}`);
 
 const sched = new DriftSpeechScheduler();
 assert.equal(sched.canEmit(1000, false, '1-2-1'), true);
@@ -121,4 +124,4 @@ shaderBlocks.forEach((b, i) => {
   assert.ok(b.includes('precision highp int;'), `shader #${i} missing highp int`);
 });
 
-console.log(`DRIFT v0.2 contract tests PASSED: ${islNames.size} island names, ${peopleNames.size} castaway names, ${DRIFT_TRIGGERS.length}x8 monologues, 12 neighbor topics, 8 GLSL shaders OK.`);
+console.log(`DRIFT v0.2.1 contract tests PASSED: ${islNames.size} island names, ${peopleNames.size} castaway names, ${DRIFT_TRIGGERS.length}x8 monologues, 12 neighbor topics, 8 GLSL shaders OK.`);

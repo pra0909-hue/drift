@@ -15,7 +15,7 @@ mod tests {
     fn test_archipelago_count_and_separation() {
         let mut counts = std::collections::BTreeSet::new();
         for seed in 1u32..=24 {
-            let w = DriftWorld::new(seed * 97, 128);
+            let w = DriftWorld::new(seed * 97, 192);
             assert!(
                 (3..=MAX_ISLANDS).contains(&w.island_count),
                 "island count {} out of 3..=5",
@@ -29,13 +29,13 @@ mod tests {
                     let dy = w.islands[j].cy - w.islands[i].cy;
                     let d = (dx * dx + dy * dy).sqrt();
                     assert!(
-                        d > w.islands[i].radius + w.islands[j].radius + 2.0,
+                        d > w.islands[i].radius + w.islands[j].radius + 16.0,
                         "seed {} islands {} and {} too close: {} <= {}",
                         seed,
                         i,
                         j,
                         d,
-                        w.islands[i].radius + w.islands[j].radius
+                        w.islands[i].radius + w.islands[j].radius + 16.0
                     );
                 }
             }
@@ -45,7 +45,7 @@ mod tests {
 
     #[test]
     fn test_founder_castaways_and_distinct_archetypes() {
-        let w = DriftWorld::new(42, 128);
+        let w = DriftWorld::new(42, 192);
         let mut seen_arch = std::collections::BTreeSet::new();
         for i in 0..w.island_count {
             let isl = &w.islands[i];
@@ -71,7 +71,7 @@ mod tests {
 
     #[test]
     fn test_freshwater_flora_and_wildlife_seeded() {
-        let w = DriftWorld::new(1337, 128);
+        let w = DriftWorld::new(1337, 192);
         assert!(!w.wildlife.is_empty());
         assert!(!w.birds.is_empty());
         for i in 0..w.island_count {
@@ -90,7 +90,7 @@ mod tests {
 
     #[test]
     fn test_campfire_lighting_extinguish_and_relight() {
-        let mut w = DriftWorld::new(7, 128);
+        let mut w = DriftWorld::new(7, 192);
         w.step_n(25);
         assert!(
             w.structs.iter().any(|s| s.kind == 1),
@@ -123,7 +123,7 @@ mod tests {
 
     #[test]
     fn test_flotsam_washup_and_foreign_wreck_chronicle() {
-        let mut w = DriftWorld::new(55, 128);
+        let mut w = DriftWorld::new(55, 192);
         w.weather_kind = 3; // storm accelerates beach flotsam
         w.step_n(220);
         assert!(
@@ -134,7 +134,7 @@ mod tests {
 
     #[test]
     fn test_prey_permanent_extinction_when_zero() {
-        let mut w = DriftWorld::new(99, 128);
+        let mut w = DriftWorld::new(99, 192);
         let target_isl = 0u8;
         assert!(w.islands[0].had_prey);
         w.wildlife.retain(|wl| !(wl.island_id == target_isl && wl.kind == 0));
@@ -148,7 +148,7 @@ mod tests {
 
     #[test]
     fn test_cohabitation_pregnancy_birth_and_infant_tether() {
-        let mut w = DriftWorld::new(2027, 128);
+        let mut w = DriftWorld::new(2027, 192);
         w.fast_forward_years(6);
         assert!(
             w.total_births >= 1,
@@ -166,7 +166,7 @@ mod tests {
 
     #[test]
     fn test_death_cairn_grave_and_island_extinction_min_pop_zero() {
-        let mut w = DriftWorld::new(888, 128);
+        let mut w = DriftWorld::new(888, 192);
         let target_isl = 0u8;
         for ag in w.agents.iter_mut().filter(|a| a.island_id == target_isl) {
             ag.hydration = 0.0;
@@ -188,7 +188,7 @@ mod tests {
 
     #[test]
     fn test_disaster_p40_lock_and_srp_oov_isolation() {
-        let mut w = DriftWorld::new(101, 128);
+        let mut w = DriftWorld::new(101, 192);
         let before_matrix = w.srp.state_matrix;
         let ep = (w.year as u64) * 4 + (w.season as u64);
         let oov_before = w.srp.oov_count;
@@ -216,7 +216,7 @@ mod tests {
 
     #[test]
     fn test_focus_neighbor_pairing_normalizes_slot_a() {
-        let mut w = DriftWorld::new(777, 128);
+        let mut w = DriftWorld::new(777, 192);
         let fid = w.focus_pick_interesting();
         assert!(fid != 0);
         let (isl, fx, fy) = {
@@ -243,7 +243,7 @@ mod tests {
         let mut total_extinct_islands = 0u32;
         let mut max_isl_pop = 0u32;
         for seed in [11u32, 42, 314, 1234] {
-            let mut w = DriftWorld::new(seed, 128);
+            let mut w = DriftWorld::new(seed, 192);
             w.fast_forward_years(30);
             let mut line = String::new();
             for i in 0..w.island_count {
@@ -279,7 +279,7 @@ mod tests {
 
     #[test]
     fn test_realtime_voice_vortex_evaporation() {
-        let mut w = DriftWorld::new(303, 128);
+        let mut w = DriftWorld::new(303, 192);
         let fid = w.focus_pick_interesting();
         assert!(fid != 0);
         w.focus_receive_voice(0.6);
@@ -294,7 +294,7 @@ mod tests {
 
     #[test]
     fn test_raft_voyage_and_first_contact() {
-        let mut w = DriftWorld::new(42, 128);
+        let mut w = DriftWorld::new(42, 192);
         assert!(w.island_count >= 2);
         // Ensure island 0 has >= 5 eligible young adults
         let on0 = w.agents.iter().filter(|a| a.island_id == 0).count();
@@ -320,7 +320,7 @@ mod tests {
 
     #[test]
     fn test_recolonization_of_extinct_island() {
-        let mut w = DriftWorld::new(11, 128);
+        let mut w = DriftWorld::new(11, 192);
         assert!(w.island_count >= 2);
         // Ensure island 0 has >= 5 founders and extinguish island 1
         let on0 = w.agents.iter().filter(|a| a.island_id == 0).count();

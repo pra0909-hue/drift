@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DRIFT v0.2 — 漂着群島テラリウム</title>
+  <title>DRIFT v0.2.1 — 漂着群島テラリウム</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%23124666'/><path d='M6 20q10-9 20 0' fill='%234fc7b6'/><path d='M10 21c3-5 9-5 12 0z' fill='%23f3e0b4'/><path d='M16 9l5 6h-5z' fill='%23fffdf4'/></svg>" />
   <link rel="stylesheet" href="css/drift.css" />
 </head>
@@ -14,7 +14,7 @@
   <header id="topBar">
     <div class="brand">
       <strong>DRIFT</strong>
-      <span>v0.2 漂着群島</span>
+      <span>v0.2.1 漂着群島</span>
     </div>
     <div class="clock-readout">
       <span id="calLabel">第1年・春 10:30</span>
@@ -51,11 +51,14 @@
   </nav>
 
   <aside id="drawer">
-    <div class="tab-bar">
-      <button type="button" class="tab-btn active" data-tab="islands">群島</button>
-      <button type="button" class="tab-btn" data-tab="dialogue">対話</button>
-      <button type="button" class="tab-btn" data-tab="chronicle">年表</button>
-      <button type="button" class="tab-btn" data-tab="ecology">生態</button>
+    <div class="drawer-head">
+      <div class="tab-bar">
+        <button type="button" class="tab-btn active" data-tab="islands">群島</button>
+        <button type="button" class="tab-btn" data-tab="dialogue">対話</button>
+        <button type="button" class="tab-btn" data-tab="chronicle">年表</button>
+        <button type="button" class="tab-btn" data-tab="ecology">生態</button>
+      </div>
+      <button type="button" id="drawerCloseBtn" title="情報バーを畳む">畳む ⟩</button>
     </div>
 
     <section id="tab-islands" class="tab-panel active">
@@ -137,6 +140,8 @@
       <p class="note-muted">獲物を取り尽くした島からは、その種が静かに姿を消します。海鳥と丸木筏が島と島を結びます。</p>
     </section>
   </aside>
+
+  <button type="button" id="drawerOpenBtn" title="情報バーを開く">⟨ 情報</button>
 
   <div id="seaEpilogue">
     <h2>静かな海</h2>

@@ -1,6 +1,6 @@
 // DRIFT v0.1 — Exact FFI Buffer Protocol (mirrors crates/drift-core/src/world/mod.rs)
 
-export const DRIFT_GRID = 128;
+export const DRIFT_GRID = 192;
 export const DRIFT_MAX_ISLANDS = 5;
 export const DRIFT_MAX_CHRONICLE = 48;
 export const DRIFT_MAX_RAFTS = 12;

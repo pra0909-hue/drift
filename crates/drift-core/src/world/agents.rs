@@ -630,7 +630,7 @@ impl DriftWorld {
             }
 
             // Pregnancy progression & birth (female only, partnered, ~3 seasons = 180 ticks)
-            let soft_island_cap = ((isl_land / 10).clamp(18, 92)) as u32;
+            let soft_island_cap = ((isl_land / 14).clamp(18, 92)) as u32;
             if ag.sex == 0 && stage >= 3 && ag.age_years >= 17.0 && ag.age_years <= 41.0 {
                 if ag.pregnant_ticks > 0 {
                     ag.pregnant_ticks = ag.pregnant_ticks.saturating_add(1);

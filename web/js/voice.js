@@ -138,11 +138,7 @@ function driftCleanJoin(base, tail) {
   let b = String(base || '').trim();
   b = b.replace(/[。、！？」]+$/g, '');
   if (!b) return tail;
-  if (b.endsWith('な') && tail.startsWith('な')) return b + '。';
-  if (b.endsWith('ね') && tail.startsWith('ね')) return b + '。';
-  if (b.endsWith('よ') && tail.startsWith('よ')) return b + '。';
-  if (b.endsWith('だ') && tail.startsWith('だ')) return b + '。';
-  if (b.endsWith('か') && tail.startsWith('か')) return b + '。';
+  if (/[よねなさかぞわだの]$/.test(b) || b.endsWith('もん')) return `${b}。`;
   return `${b}${tail}`;
 }
 
