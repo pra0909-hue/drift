@@ -17,7 +17,7 @@ async function call(path, opts = {}) {
 const h = await call('/api/health');
 assert.equal(h.status, 200);
 assert.equal(h.json.service, 'drift-islands');
-assert.equal(h.json.version, '0.2.1');
+assert.equal(h.json.version, '0.3.0');
 assert.equal(h.json.default_model, 'gemini-4-hydrogen');
 assert.equal(h.json.asset_ref, 'testsha');
 

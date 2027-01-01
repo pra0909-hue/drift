@@ -1,33 +1,26 @@
-# DRIFT v0.2.1 — 漂着群島テラリウム
+# DRIFT v0.3 — 漂着群島テラリウム（HD-2D 水彩×絵本）
 
-同じ青い海の上に浮かぶ **3〜5つの無人島** へ **2〜3組（4〜6人）の漂着者** が流れ着き、人の手をほとんど介さず **暮らし・繁殖・丸木筏の航海・初接触・絶滅と再上陸** を繰り返す自律型サバイバル・テラリウムです。
+同じ青い海の上に浮かぶ **3〜5つの無人島** へ **2〜3組（4〜6人）の漂着者** が流れ着き、1人の住民に寄り添う近景から暮らし・世代交代・丸木筏の往来を静かに眺められる **HD-2D 水彩×絵本テラリウム** です。
 
-STRATA の **川底理論（L0–L3 / SRP v6.0）** と **Markspace 型境界ガード（P40/P42）** の思想を引き継ぎ、**外部依存ゼロ（Rust + WASM + 生 WebGL2 + Cloudflare Workers）** で構築されています。
+STRATA の **川底理論（L0–L3 / SRP v6.0）** と **Markspace 型境界ガード（P40/P42）** を備えた純 Rust/WASM コア（`drift-core`）を維持しつつ、描画は **Three.js（同梱 MIT r170）** の柔らかな光・リアルタイム影・波打ち際 × **手描き風 2D 水彩スプライト住民** へ刷新しました。
 
 - **ライブデモ**: https://drift-islands.kas33.workers.dev
 
-## v0.2.1 の主な改善
+## v0.3 の主な進化
 
-- **高FPS化（カクつき解消）**: 静止・実時間アイドルの `O(1)` ステップ化、森林・花草・岩の静的 GPU VBO キャッシュ、20面体スムーズパフ、Uniform ロケーション事前キャッシュ、Early-Z スカイドーム描画、`32×32` 海面メッシュ、WebGL DPR `1.5` 上限、DOM カード差分更新、非アクティブ時のグラフ描画スキップ。
-- **広大な海峡 & ミニチュア比率**: `192×192` グリッドへ拡張し、島どうしの間隔を `r_i + r_j + 24` 単位以上確保。島半径 `16.2〜23.5`・標高 `11.5×` に対し、人物・小屋・樹木・筏を約 `0.50` 単位の調和したスケールへ調整（ズーム範囲 `8〜280`）。
-- **開閉可能な右情報バー**: 右上の「`畳む ⟩`」で情報バーを滑らかに収納し、全幅ビューで海と群島を眺められます（収納中は `⟨ 情報（注目中の名前）` から即座に復帰）。
-- **語尾と雨粒の自然化**: 「ってねね。」「頃かよ。」などの二重語尾を `voice.js` / `worker/index.js` 両方で防止し、嵐の雨粒を不規則な斜めストリーク化。
-
-## v0.2 の主な進化
-
-- **スタジオジブリ風の絵画的 WebGL2 ビジュアル**
-  - 青空と季節風に流れる立体的な **入道雲（fBM）**、黄昏の茜グラデーション、満天の星空。
-  - クリーム色の暖かな日差しと青緑の影で描く **3段階セルシェーディング**、風に波打つ草原、筆致風の微細テクスチャ。
-  - うねる海面、浅瀬でゆらめく **コースティクス（集光模様）**、二重の白い波打ち際フォーム、アニメ調の陽光きらめき。
-  - 滑らかな多面体パフによる丸みのある広葉樹・果樹・花草・苔むした岩、藁ぶき小屋と **夜に灯る琥珀色の窓**、立ち上る焚き火の煙、羽ばたく白い海鳥、昼の風の粒子・斜めの雨・夜の蛍。
-- **丸木筏の航海・初接触・無人島への再上陸**
-  - 成長した島（または他島の破片を拾った島）から、帆に島ごとの色帯を張った **丸木筏** が出航。
-  - 別の島へ着岸すると **初接触** が年表に刻まれ、無人化した島へ着くと再び焚き火が灯る **再上陸** が発生します。
-- **36トリガーの自発発話 & Cloudflare Worker AI プロキシ**
-  - 筏の出航・航海・初接触・再上陸を含む36種のひとりごとトリガー × 8声質プロファイル（15歳未満の漢字14字制限）。
-  - `/api/chat`・`/api/chronicle` を Cloudflare Worker に実装（未設定時は高品質オフライン決定論応答。任意で自分の Gemini API キーをブラウザ内保存可能、デフォルトモデル `gemini-4-hydrogen`）。
-- **日中の明るいデフォルト時刻（`10:30`）**
-  - 初期表示や `＋1年` / `＋10年` 進化後が澄んだ朝の光（`10:30`）に着地するよう調整。
+- **HD-2D 水彩×絵本ビジュアル（`renderer3d.js` + `sprites2d.js`）**
+  - Three.js r170 の柔らかな `PCFSoftShadowMap` 影・朝昼夕夜で移ろう陽光・揺れる草花タフトカード・4灯の焚き火ポイントライト・入道雲スカイドーム・継ぎ目のないコースティクス海面。
+  - 住民を **個体ごとの水彩 2D スプライトシート**（4フレーム：待機・歩行A/B・休息／温かなセピア線画・8種の髪型・染色衣装・スカーフ・乳児〜老人の体格差・白髪と杖・持ち物表示・実影投影）として描画。
+- **無UIフルスクリーン絵画モード & 映画字幕風対話**
+  - 常時表示は左上の静かな暦（`第N年・季節　朝/夕暮れ/夜`）と右下の小さな丸アイコン3個（環境音／全景切替／メニュー）のみ。
+  - 住民をクリックした時だけ、画面下部に映画字幕・絵本風の対話UIが浮かびます。
+- **ブラウザ内自動保存・留守中の遅延評価・置き手紙（`persist.rs` + `storage.js`）**
+  - ログイン不要で `localStorage` へバイナリ自動保存（`DRFT v3`）。再訪時はリアル1日＝約1季節（最大1.5年分で頭打ち）の遅延評価を走らせ、留守中の出来事を1〜2行の **「置き手紙」** としてそっと表示。
+  - 普段の時間進行は「1日＝約5分」の心地よいペース（60fps スムーズ補間）。メニュー内に「次の朝へ／次の季節へ／＋1年だけ進める」を収納。
+- **島に残る名残（レガシー）**
+  - 焚き火・仮小屋・小屋・保存庫・石積みの墓標に、作った人／眠った人の名前・年・享年・死因を記録。カーソルを合わせる／触れると「〇〇が第4年に組んだ小屋」のように一行浮かびます。
+- **控えめな Web Audio 環境音（`audio.js`）**
+  - 外部音声ファイル不要。波音・風雨・焚き火のパチパチ音・遠くの海鳥・夜の虫音を生成（ワンタップでON/OFF）。
 
 ## 構成
 
@@ -35,43 +28,33 @@ STRATA の **川底理論（L0–L3 / SRP v6.0）** と **Markspace 型境界ガ
 drift/
 ├── Cargo.toml                  # strip=true / lto=true / opt-level="z"
 ├── wrangler.jsonc              # Cloudflare Workers (drift-islands, logs+traces)
-├── crates/drift-core/
-│   ├── src/
-│   │   ├── rng.rs              # 決定論的 Mulberry32 + OU過程
-│   │   ├── srp.rs              # SRP v6.0 固定小数点整数 Fast-Weight
-│   │   ├── guard.rs            # P40/P42 境界ガード + Welford エンベロープ
-│   │   ├── wasm_ffi.rs         # ゼロコピー WASM FFI エクスポート
-│   │   ├── lib.rs              # 14種の決定論的テスト・30年分岐検証
-│   │   └── world/              # archipelago / ecology / agents / voyages / focus / pack
-├── worker/
-│   └── index.js                # /api/health, /api/chat, /api/chronicle & edge cache assets
+├── crates/drift-core/src/      # 純 Rust/WASM コア（16/16 テスト）
+│   └── world/                  # archipelago / ecology / agents / voyages / focus / pack / persist
+├── worker/index.js             # /api/health, /api/chat, /api/chronicle & edge cache assets
 ├── web/
 │   ├── index.html
-│   ├── drift_core.wasm         # 163KB stripped
+│   ├── drift_core.wasm         # 186KB stripped
+│   ├── vendor/three.module.min.js  # Three.js r170 (MIT License, same-origin)
 │   ├── css/drift.css
-│   └── js/                     # protocol / math / naming / voice / dialogue / shaders / renderer / main
+│   └── js/                     # protocol / naming / voice / dialogue / sprites2d / audio / storage / renderer3d / main
 └── scripts/
-    ├── test_drift.mjs          # 契約・禁則語・36×8発話・GLSL精度テスト
+    ├── test_drift.mjs          # 契約・禁則語・レガシー・置き手紙・36×8発話・GLSL3精度テスト
     ├── test_worker.mjs         # Cloudflare Worker API ユニットテスト
-    └── bundle_preview.py       # 単一HTMLプレビュー生成
+    └── bundle_preview.py       # 単一HTMLプレビュー生成 (drift_v03_preview.html)
 ```
 
 ## ビルドと検証
 
 ```bash
-# Rust 単体・30年分岐テスト (14/14)
 cargo test --release -p drift-core -- --nocapture
-
-# WASM ビルド (163KB)
 cargo build --release --target wasm32-unknown-unknown -p drift-core
 cp target/wasm32-unknown-unknown/release/drift_core.wasm web/drift_core.wasm
-
-# フロントエンド / Worker テスト & プレビュー生成
 node scripts/test_drift.mjs
 node scripts/test_worker.mjs
 python3 scripts/bundle_preview.py
 ```
 
-## ライセンス
+## ライセンス・謝辞
 
-MIT License © 2027 `pra0909-hue`
+- 本プロジェクト: MIT License © 2027 `pra0909-hue`
+- 同梱ライブラリ: Three.js r170 (`web/vendor/three.module.min.js`) — MIT License © 2010–2024 three.js authors

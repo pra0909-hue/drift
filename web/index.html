@@ -3,151 +3,136 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DRIFT v0.2.1 — 漂着群島テラリウム</title>
+  <title>DRIFT v0.3 — 漂着群島テラリウム</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%23124666'/><path d='M6 20q10-9 20 0' fill='%234fc7b6'/><path d='M10 21c3-5 9-5 12 0z' fill='%23f3e0b4'/><path d='M16 9l5 6h-5z' fill='%23fffdf4'/></svg>" />
   <link rel="stylesheet" href="css/drift.css" />
+  <script type="importmap">
+    {"imports":{"three":"./vendor/three.module.min.js"}}
+  </script>
 </head>
 <body>
   <canvas id="glCanvas"></canvas>
   <canvas id="hudCanvas"></canvas>
+  <div id="lensMist" aria-hidden="true"></div>
 
-  <header id="topBar">
-    <div class="brand">
-      <strong>DRIFT</strong>
-      <span>v0.2.1 漂着群島</span>
-    </div>
-    <div class="clock-readout">
-      <span id="calLabel">第1年・春 10:30</span>
-      <span id="weatherPill" class="pill">晴れ</span>
-      <span id="popPill" class="pill">生存 0人</span>
-    </div>
-    <div class="gear-group">
-      <button type="button" class="gear-btn" data-speed="0">停止</button>
-      <button type="button" class="gear-btn active" data-speed="1">1× 実時</button>
-      <button type="button" class="gear-btn" data-speed="1200">緩速</button>
-      <button type="button" class="gear-btn" data-speed="18000">加速</button>
-      <button type="button" id="ff1Btn">＋1年</button>
-      <button type="button" id="ff10Btn">＋10年</button>
-    </div>
-    <div class="seed-group">
-      <input type="number" id="seedInput" value="2027" min="1" max="999999" aria-label="海のシード" />
-      <button type="button" id="newSeaBtn">新しい海</button>
+  <!-- Minimal always-visible chrome: quiet calendar (top-left) -->
+  <header id="quietClock">
+    <div id="clockLine">第1年・春　朝</div>
+    <div id="clockSub">
+      <span id="weatherGlyph">晴れ</span>
+      <span id="clockSep" style="opacity:0.45;">·</span>
+      <span id="focusWhisper"></span>
     </div>
   </header>
 
-  <div id="spontTicker"></div>
-  <div id="disasterBanner"></div>
+  <!-- Transient revisit postcard -->
+  <div id="awayLetter" role="status" aria-live="polite">
+    <div id="awayLetterText"></div>
+  </div>
 
-  <nav id="bottomDock">
-    <button type="button" id="overviewBtn">全景</button>
-    <button type="button" id="followBtn">追跡</button>
-    <button type="button" id="pickFocusBtn">注目する</button>
-    <span class="dock-sep"></span>
-    <button type="button" class="tool-btn" data-tool="1">漂流物</button>
-    <button type="button" class="tool-btn" data-tool="2">湧き水</button>
-    <button type="button" class="tool-btn" data-tool="3">海風</button>
-    <span id="budgetBadge" class="budget-badge">余力 3/3</span>
-    <span id="lockBadge" class="pill warn" style="display:none;">🔒 災害中</span>
+  <!-- Transient legacy tooltip for hovered/clicked hut, campfire, or stone cairn -->
+  <div id="legacyToast" role="tooltip"></div>
+
+  <!-- Transient sovereign disaster lock notice (only shown during rare catastrophe) -->
+  <div id="disasterToast"></div>
+
+  <!-- Bottom-center cinema-subtitle dialogue bar (hidden until user clicks a resident) -->
+  <section id="subtitleDialogue" aria-label="住民との対話">
+    <div class="sub-head">
+      <div class="sub-title">
+        <strong id="focusName">—</strong>
+        <span id="focusSub"></span>
+      </div>
+      <div class="sub-head-actions">
+        <button type="button" id="focusPartner" class="sub-link" style="display:none;"></button>
+        <button type="button" id="subNextBtn" class="sub-link">別の人へ</button>
+        <button type="button" id="subCloseBtn" class="sub-close" title="閉じる">×</button>
+      </div>
+    </div>
+    <div id="focusMeta" class="sub-meta"></div>
+    <div id="chatLog" class="sub-log"></div>
+    <div class="sub-chips">
+      <button type="button" class="prompt-chip" data-q="今の話は？">今の話は？</button>
+      <button type="button" class="prompt-chip" data-q="暮らしはどう？">暮らしはどう？</button>
+      <button type="button" class="prompt-chip" data-q="海の向こうは？">海の向こうは？</button>
+    </div>
+    <div class="sub-input-row">
+      <input type="text" id="chatInput" placeholder="そっと声をかける…" maxlength="80" autocomplete="off" />
+      <button type="button" id="chatSendBtn">届ける</button>
+    </div>
+  </section>
+
+  <!-- Minimal always-visible corner dock (bottom-right: 3 tiny buttons) -->
+  <nav id="cornerDock" aria-label="静かな操作">
+    <button type="button" id="soundBtn" class="round-btn" title="環境音" aria-label="環境音">🔇</button>
+    <button type="button" id="viewBtn" class="round-btn" title="全景を見る" aria-label="全景を見る">🏝</button>
+    <button type="button" id="menuBtn" class="round-btn" title="メニュー" aria-label="メニュー">⋯</button>
   </nav>
 
-  <aside id="drawer">
-    <div class="drawer-head">
-      <div class="tab-bar">
-        <button type="button" class="tab-btn active" data-tab="islands">群島</button>
-        <button type="button" class="tab-btn" data-tab="dialogue">対話</button>
-        <button type="button" class="tab-btn" data-tab="chronicle">年表</button>
-        <button type="button" class="tab-btn" data-tab="ecology">生態</button>
+  <!-- Quiet slide-up drawer menu (hidden by default) -->
+  <aside id="quietMenu" aria-label="静かなメニュー">
+    <div class="menu-section">
+      <div class="menu-label">時間</div>
+      <div class="menu-row">
+        <button type="button" id="nextMorningBtn">次の朝へ</button>
+        <button type="button" id="nextSeasonBtn">次の季節へ</button>
+        <button type="button" id="pauseBtn">一時停止</button>
       </div>
-      <button type="button" id="drawerCloseBtn" title="情報バーを畳む">畳む ⟩</button>
+      <div class="menu-row" style="margin-top:4px;">
+        <button type="button" id="plusYearBtn" class="subtle-btn">＋1年だけ進める</button>
+        <span id="menuPopHint" class="menu-hint"></span>
+      </div>
     </div>
 
-    <section id="tab-islands" class="tab-panel active">
-      <div class="metric-grid">
-        <div class="metric-box"><div id="mAliveIsl" class="metric-val">0/0</div><div class="metric-lbl">灯のある島</div></div>
-        <div class="metric-box"><div id="mFires" class="metric-val">0</div><div class="metric-lbl">焚き火</div></div>
-        <div class="metric-box"><div id="mGraves" class="metric-val">0</div><div class="metric-lbl">墓標</div></div>
+    <div class="menu-section">
+      <div class="menu-label">島のひとびと</div>
+      <div class="menu-row">
+        <button type="button" id="talkBtn">話しかける</button>
+        <button type="button" id="pickNextBtn">別の人へ</button>
+        <button type="button" id="autoSpeakBtn" class="active">独り言</button>
       </div>
-      <div id="islandList" style="display:flex;flex-direction:column;gap:8px;"></div>
-      <p class="note-muted">島をクリックするとカメラが寄ります。成熟した島から丸木筏が出航し、他の島との初接触や無人島への再上陸が起きます。</p>
-    </section>
+      <div id="islandList" class="menu-islands"></div>
+    </div>
 
-    <section id="tab-dialogue" class="tab-panel">
-      <div id="focusEmpty">
-        まだ誰にも焦点を当てていません。<br />
-        画面上の住民をクリックするか、下の「注目する」または群島タブの各島のボタンから一人を選んでください。
+    <div class="menu-section">
+      <div class="menu-label">そっと手を添える <span id="budgetBadge" class="menu-hint">余力 3/3</span></div>
+      <div class="menu-row">
+        <button type="button" class="tool-btn" data-tool="1">漂流物</button>
+        <button type="button" class="tool-btn" data-tool="2">湧き水</button>
+        <button type="button" class="tool-btn" data-tool="3">海風</button>
       </div>
-      <div id="focusCard">
-        <div class="focus-header">
-          <div class="focus-name-row">
-            <span id="focusName" class="focus-name">—</span>
-            <button type="button" id="clearFocusBtn" style="font-size:10.5px;padding:2px 7px;">離す</button>
-          </div>
-          <div id="focusSub" class="focus-sub"></div>
-          <div class="focus-desc">
-            <div id="focusBody"></div>
-            <div id="focusMood" style="color:#b8dfe4;"></div>
-            <div id="focusAct"></div>
-          </div>
-          <div class="focus-tags">
-            <button type="button" id="focusPartner" class="jump-chip" style="display:none;"></button>
-            <span id="focusVortex" class="tag-chip">声の余韻なし</span>
-          </div>
-        </div>
-        <div class="chat-toolbar">
-          <button type="button" id="autoSpeakBtn" class="active">💭 自発発話</button>
-          <button type="button" id="pickNextBtn">別の人へ</button>
-          <button type="button" id="aiCfgBtn">⚙ AI</button>
-        </div>
-        <div id="aiConfigBox">
-          <div style="color:var(--muted);">任意：自分の Gemini API キーで対話・航海記を豊かにできます（未設定でも動作します）。</div>
-          <input type="password" id="aiKeyInput" placeholder="Gemini API Key（ブラウザ内保存のみ）" autocomplete="off" />
-          <select id="aiModelSelect">
-            <option value="gemini-4-hydrogen">gemini-4-hydrogen (推奨)</option>
-            <option value="gemini-3.8-flash">gemini-3.8-flash</option>
-            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
-          </select>
-        </div>
-        <div id="chatLog"></div>
-        <div class="chip-row">
-          <button type="button" class="prompt-chip" data-q="今の話は？">今の話は？</button>
-          <button type="button" class="prompt-chip" data-q="筏で別の島へ行けそう？">筏は？</button>
-          <button type="button" class="prompt-chip" data-q="火の具合はどう？">火は？</button>
-          <button type="button" class="prompt-chip" data-q="食べ物は足りてる？">食料は？</button>
-          <button type="button" class="prompt-chip" data-q="そばに誰かいる？">相棒は？</button>
-        </div>
-        <div class="chat-input-row">
-          <input type="text" id="chatInput" placeholder="短く声をかけてみる…" maxlength="80" />
-          <button type="button" id="chatSendBtn">送る</button>
-        </div>
+      <div id="lockNote" class="menu-hint" style="display:none;color:#f3a894;">災害の間は静かに見守ります。</div>
+    </div>
+
+    <div class="menu-section">
+      <div class="menu-label">記録と設定</div>
+      <div class="menu-row">
+        <button type="button" id="journalBtn">航海記を綴る</button>
+        <button type="button" id="chronToggleBtn">年表</button>
+        <button type="button" id="aiCfgBtn">AI設定</button>
       </div>
-    </section>
-
-    <section id="tab-chronicle" class="tab-panel">
-      <button type="button" id="journalBtn">🌊 航海記を綴る</button>
-      <div id="journalList" style="display:flex;flex-direction:column;gap:6px;"></div>
-      <div id="chronicleList" style="display:flex;flex-direction:column;gap:6px;"></div>
-    </section>
-
-    <section id="tab-ecology" class="tab-panel">
-      <canvas id="archChart" width="292" height="140"></canvas>
-      <div class="eco-row"><span>航海 / 初接触 / 再上陸</span><strong id="ecoVoyage">0 / 0 / 0</strong></div>
-      <div class="eco-row"><span>野生の獲物</span><strong id="ecoPrey">0</strong></div>
-      <div class="eco-row"><span>森のけもの</span><strong id="ecoBeasts">0</strong></div>
-      <div class="eco-row"><span>浜の漂流物</span><strong id="ecoFlotsam">0</strong></div>
-      <div class="eco-row"><span>累計誕生 / 永眠</span><strong id="ecoBD">0 / 0</strong></div>
-      <div class="eco-row"><span>小屋・保存庫</span><strong id="ecoHuts">0</strong></div>
-      <div class="eco-row"><span>境界遮断 / OOV隔離</span><strong id="ecoGuard">0 / 0</strong></div>
-      <p class="note-muted">獲物を取り尽くした島からは、その種が静かに姿を消します。海鳥と丸木筏が島と島を結びます。</p>
-    </section>
+      <div id="journalList" class="menu-list" style="display:none;"></div>
+      <div id="chronicleList" class="menu-list" style="display:none;"></div>
+      <div id="aiConfigBox" style="display:none;flex-direction:column;gap:6px;margin-top:6px;">
+        <input type="password" id="aiKeyInput" placeholder="Gemini API Key（任意・端末内保存）" autocomplete="off" />
+        <select id="aiModelSelect">
+          <option value="gemini-4-hydrogen">gemini-4-hydrogen（推奨）</option>
+          <option value="gemini-3.8-flash">gemini-3.8-flash</option>
+          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+        </select>
+      </div>
+      <div class="menu-row" style="margin-top:8px;">
+        <button type="button" id="newSeaBtn" class="subtle-btn">新しい海をはじめる</button>
+      </div>
+    </div>
   </aside>
 
-  <button type="button" id="drawerOpenBtn" title="情報バーを開く">⟨ 情報</button>
-
+  <!-- Serene epilogue if all islands ever fall silent -->
   <div id="seaEpilogue">
     <h2>静かな海</h2>
     <p id="epilogueLine">すべての島から灯が消えました。</p>
-    <p id="epilogueDetail" class="note-muted"></p>
-    <button type="button" id="epilogueNewBtn" style="margin-top:12px;">別の海を眺める</button>
+    <p id="epilogueDetail" class="menu-hint"></p>
+    <button type="button" id="epilogueNewBtn" style="margin-top:12px;">新しい海をはじめる</button>
   </div>
 
   <script type="module" src="js/main.js"></script>

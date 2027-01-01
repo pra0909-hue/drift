@@ -219,8 +219,40 @@ impl DriftWorld {
         self.focus_events = 0;
     }
 
-    /// Real-time clock driver:
-    /// `sim_seconds_per_macro_tick` = 1 year / 240 ticks = 131_400 s per macro tick (at 1x = real seconds!).
+    /// Jump gently to the next crisp morning (07:30), advancing 6 macro ticks.
+    pub fn advance_next_morning(&mut self) {
+        for _ in 0..6 {
+            self.step_macro_preserve_clock();
+        }
+        self.day_of_year = self.day_of_year.saturating_add(1);
+        if self.day_of_year > 365 {
+            self.day_of_year = 1;
+        }
+        self.day_seconds = 7.5 * 3600.0;
+        if self.disaster.is_none() && (self.weather_kind == 3 || self.weather_kind == 2) {
+            self.weather_kind = 0;
+            self.weather_intensity = 0.14;
+        }
+        self.sync_render_buffers();
+    }
+
+    /// Jump smoothly by 1..=40 seasons, landing at bright morning light (10:00).
+    pub fn advance_seasons(&mut self, seasons: u32) {
+        let count = seasons.clamp(1, 40) as u64;
+        let ticks = count * self.ticks_per_season;
+        for _ in 0..ticks {
+            self.step_macro_preserve_clock();
+        }
+        let ticks_per_year = self.ticks_per_season * 4;
+        let frac = ((self.tick % ticks_per_year) as f64) / (ticks_per_year as f64);
+        self.day_of_year = ((frac * 365.0).floor() as u32 + 1).clamp(1, 365);
+        self.day_seconds = 10.0 * 3600.0;
+        self.sync_render_buffers();
+    }
+
+    /// Real-time living-terrarium clock driver:
+    /// - At `speed_mult == 1.0`, 1 island day = 300 real seconds (5 min), 1 macro tick = 6.5 real seconds.
+    /// - Between macro ticks, castaways, birds, and wildlife glide smoothly at 60fps.
     pub fn step_realtime(&mut self, real_dt_sec: f64, speed_mult: f64) -> u32 {
         let clamped_dt = real_dt_sec.clamp(0.0, 0.5);
         let mult = speed_mult.clamp(0.0, 200_000.0);
@@ -238,8 +270,9 @@ impl DriftWorld {
             return 0;
         }
 
-        let sim_dt = clamped_dt * mult;
-        self.day_seconds += sim_dt;
+        // Gentle day-night rhythm: 1 island day = 5 real minutes at 1x
+        let sim_day_sec = clamped_dt * mult * 288.0;
+        self.day_seconds += sim_day_sec;
         while self.day_seconds >= 86_400.0 {
             self.day_seconds -= 86_400.0;
             self.day_of_year += 1;
@@ -248,16 +281,54 @@ impl DriftWorld {
             }
         }
 
-        let macro_step_sec = (365.0 * 86_400.0) / ((self.ticks_per_season * 4) as f64);
-        self.realtime_macro_accum += sim_dt;
+        // Macro life step every 6.5s at 1x
+        let macro_step_sec = 6.5;
+        self.realtime_macro_accum += clamped_dt * mult;
         let mut guard_steps = 0u32;
         while self.realtime_macro_accum >= macro_step_sec && guard_steps < 8 {
             self.realtime_macro_accum -= macro_step_sec;
             self.step_macro_preserve_clock();
             guard_steps += 1;
         }
+
+        // Smooth 60fps micro-motion interpolation between macro ticks
+        let ease = (clamped_dt as f32 * 1.65).min(0.35);
+        let dt_f = clamped_dt as f32;
+        for ag in &mut self.agents {
+            if ag.boarding_raft_id == 0 {
+                let dx = ag.x as f32 - ag.fx;
+                let dy = ag.y as f32 - ag.fy;
+                let dist = (dx * dx + dy * dy).sqrt();
+                if dist > 0.015 {
+                    ag.fx += dx * ease;
+                    ag.fy += dy * ease;
+                    if dx.abs() > 0.02 {
+                        ag.dir_x = dx.signum();
+                    }
+                    ag.walk_phase += dt_f * 5.2;
+                } else {
+                    ag.walk_phase += dt_f * if ag.state == 4 { 0.8 } else { 1.4 };
+                }
+            } else {
+                ag.walk_phase += dt_f * 1.1;
+            }
+        }
+        let n_lim = (self.n - 4) as f32;
+        for b in &mut self.birds {
+            b.phase += dt_f * 4.5;
+            b.fx = (b.fx + b.heading.cos() * b.speed * dt_f * 1.6).clamp(3.0, n_lim);
+            b.fy = (b.fy + b.heading.sin() * b.speed * dt_f * 1.6).clamp(3.0, n_lim);
+        }
+        for wl in &mut self.wildlife {
+            wl.phase += dt_f * 2.4;
+            let dx = wl.x as f32 - wl.fx;
+            let dy = wl.y as f32 - wl.fy;
+            wl.fx += dx * ease;
+            wl.fy += dy * ease;
+        }
+
         if guard_steps == 0 {
-            self.sync_clock_and_vortex();
+            self.sync_dynamic_positions();
         } else {
             self.sync_render_buffers();
         }

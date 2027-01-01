@@ -344,4 +344,47 @@ mod tests {
         assert!(w.total_recolonizations >= 1);
         assert!(w.chronicle.iter().any(|c| c.kind == 12 && c.island_id == 1));
     }
+
+    #[test]
+    fn test_structure_legacy_owner_and_grave_metadata() {
+        let mut w = DriftWorld::new(2027, 192);
+        w.fast_forward_years(8);
+        assert!(!w.structs.is_empty(), "expected fires/huts after 8 years");
+        for st in &w.structs {
+            assert!(st.owner_seed > 0 && st.owner_seed <= 0x00FF_FFFF, "owner_seed must be lossless 24-bit");
+            assert!(st.built_year >= 1, "built_year must be set");
+            if st.kind == 5 {
+                assert!((1..=6).contains(&st.extra), "grave extra should store death cause 1..=6, got {}", st.extra);
+            }
+        }
+        for ag in &w.agents {
+            assert!(ag.name_seed > 0 && ag.name_seed <= 0x00FF_FFFF, "agent name_seed must be lossless 24-bit");
+        }
+    }
+
+    #[test]
+    fn test_binary_save_and_restore_roundtrip() {
+        let mut w = DriftWorld::new(2027, 192);
+        w.fast_forward_years(4);
+        w.focus_pick_interesting();
+        let (ptr, len) = w.encode_state();
+        let bytes = unsafe { std::slice::from_raw_parts(ptr, len) }.to_vec();
+        assert!(bytes.len() > 1000);
+
+        let mut restored = DriftWorld::decode_state(&bytes).expect("decode_state should succeed");
+        assert_eq!(restored.year, w.year);
+        assert_eq!(restored.tick, w.tick);
+        assert_eq!(restored.agents.len(), w.agents.len());
+        assert_eq!(restored.structs.len(), w.structs.len());
+        assert_eq!(restored.focused_agent_id, w.focused_agent_id);
+        assert_eq!(restored.srp.state_matrix, w.srp.state_matrix);
+        if !w.structs.is_empty() {
+            assert_eq!(restored.structs[0].owner_seed, w.structs[0].owner_seed);
+            assert_eq!(restored.structs[0].built_year, w.structs[0].built_year);
+        }
+        // Restored world should continue stepping cleanly
+        restored.advance_next_morning();
+        restored.advance_seasons(1);
+        assert!(restored.tick > w.tick);
+    }
 }

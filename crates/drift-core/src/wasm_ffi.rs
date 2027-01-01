@@ -271,3 +271,63 @@ pub extern "C" fn drift_raft_count(ptr: *const DriftWorld) -> u32 {
 pub extern "C" fn drift_raft_stride() -> u32 {
     crate::world::RAFT_STRIDE as u32
 }
+
+#[no_mangle]
+pub extern "C" fn drift_advance_morning(ptr: *mut DriftWorld) {
+    if let Some(w) = unsafe { ptr.as_mut() } {
+        w.advance_next_morning();
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn drift_advance_seasons(ptr: *mut DriftWorld, seasons: u32) {
+    if let Some(w) = unsafe { ptr.as_mut() } {
+        w.advance_seasons(seasons);
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn drift_save_snapshot(ptr: *mut DriftWorld) -> u32 {
+    if let Some(w) = unsafe { ptr.as_mut() } {
+        w.encode_state().1 as u32
+    } else {
+        0
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn drift_save_ptr(ptr: *const DriftWorld) -> *const u8 {
+    unsafe { ptr.as_ref().map(|w| w.save_buf.as_ptr()).unwrap_or(core::ptr::null()) }
+}
+
+#[no_mangle]
+pub extern "C" fn drift_alloc_bytes(len: u32) -> *mut u8 {
+    if len == 0 || len > 4_194_304 {
+        return core::ptr::null_mut();
+    }
+    let mut v = Vec::<u8>::with_capacity(len as usize);
+    let p = v.as_mut_ptr();
+    core::mem::forget(v);
+    p
+}
+
+#[no_mangle]
+pub extern "C" fn drift_free_bytes(ptr: *mut u8, len: u32) {
+    if !ptr.is_null() && len > 0 {
+        unsafe {
+            drop(Vec::from_raw_parts(ptr, 0, len as usize));
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn drift_restore_snapshot(buf: *const u8, len: u32) -> *mut DriftWorld {
+    if buf.is_null() || len < 12 || len > 4_194_304 {
+        return core::ptr::null_mut();
+    }
+    let slice = unsafe { core::slice::from_raw_parts(buf, len as usize) };
+    match DriftWorld::decode_state(slice) {
+        Some(w) => Box::into_raw(Box::new(w)),
+        None => core::ptr::null_mut(),
+    }
+}

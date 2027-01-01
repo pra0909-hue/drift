@@ -1,4 +1,4 @@
-// DRIFT v0.1 — Exact FFI Buffer Protocol (mirrors crates/drift-core/src/world/mod.rs)
+// DRIFT v0.3 — Exact FFI Buffer Protocol (mirrors crates/drift-core/src/world/mod.rs)
 
 export const DRIFT_GRID = 192;
 export const DRIFT_MAX_ISLANDS = 5;
@@ -8,14 +8,46 @@ export const DRIFT_MAX_RAFTS = 12;
 export const TELEMETRY_LEN = 36;
 export const ISLAND_STRIDE = 18;
 export const TILE_STRIDE = 8;
-export const STRUCT_STRIDE = 8;
+export const STRUCT_STRIDE = 12;
 export const FLOTSAM_STRIDE = 6;
-export const AGENT_STRIDE = 12;
+export const AGENT_STRIDE = 16;
 export const WILDLIFE_STRIDE = 7;
 export const FOCUS_LEN = 56;
 export const CHRONICLE_STRIDE = 8;
 export const OVERHEARD_LEN = 24;
 export const RAFT_STRIDE = 10;
+
+// Structure buffer offsets (stride 12)
+export const ST_X = 0;
+export const ST_Y = 1;
+export const ST_WY = 2;
+export const ST_KIND = 3;
+export const ST_HP = 4;
+export const ST_ISLAND = 5;
+export const ST_EXTRA = 6;
+export const ST_AGE = 7;
+export const ST_OWNER_SEED = 8;
+export const ST_OWNER_META = 9;
+export const ST_BUILT_YEAR = 10;
+export const ST_OWNER_AGE = 11;
+
+// Agent buffer offsets (stride 16)
+export const AG_ID = 0;
+export const AG_FX = 1;
+export const AG_FY = 2;
+export const AG_WY = 3;
+export const AG_AGE = 4;
+export const AG_SEX = 5;
+export const AG_STAGE = 6;
+export const AG_ISLAND = 7;
+export const AG_STATE = 8;
+export const AG_HEALTH = 9;
+export const AG_PREG = 10;
+export const AG_SEED = 11;
+export const AG_WALK_PHASE = 12;
+export const AG_DIR_X = 13;
+export const AG_CARRY_FLAGS = 14;
+export const AG_GUT = 15;
 
 // Focus recent event bit flags (0..27)
 export const FEV_DRANK_SPRING = 1 << 0;

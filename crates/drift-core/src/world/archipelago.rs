@@ -60,7 +60,7 @@ impl DriftWorld {
             };
 
             let dialect = -0.80 + (idx as f32) * (1.60 / ((count - 1).max(1) as f32));
-            let name_seed = self.env_rng.next_u32();
+            let name_seed = (self.env_rng.next_u32() & 0x00FF_FFFF).max(1);
             let hue_base = match arch {
                 0 => 0.44_f32, // jungle emerald-teal
                 1 => 0.58,     // reef cobalt
@@ -458,7 +458,7 @@ impl DriftWorld {
                 }
                 let id = self.next_agent_id;
                 self.next_agent_id += 1;
-                let name_seed = self.evo_rng.next_u32();
+                let name_seed = (self.evo_rng.next_u32() & 0x00FF_FFFF).max(1);
                 let age_years = self.evo_rng.range_f64(19.0, 27.0) as f32;
                 let lineage_bit = 1u32 << (f_idx.min(15));
                 let crowd_pref = self.evo_rng.range_f64(-0.35, 0.55) as f32;
@@ -508,6 +508,7 @@ impl DriftWorld {
                     crowd_pref,
                     bravery,
                     dir_hint: (f_idx as u8 % 4) + 1,
+                    dir_x: if f_idx % 2 == 0 { 1.0 } else { -1.0 },
                     walk_phase: self.agent_rng.next_f64() as f32,
                     boarding_raft_id: 0,
                 });

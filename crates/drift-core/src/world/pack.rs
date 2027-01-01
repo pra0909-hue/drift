@@ -21,6 +21,47 @@ impl DriftWorld {
         self.focus_packed[46] = self.focus_vortex_ttl as f64;
     }
 
+    /// Lightweight per-frame position sync for smooth 60fps micro-motion (zero tile rebuild).
+    pub fn sync_dynamic_positions(&mut self) {
+        self.sync_clock_and_vortex();
+        let a_count = self.agents.len().min(MAX_POP);
+        for (i, ag) in self.agents.iter().take(a_count).enumerate() {
+            let base = i * AGENT_STRIDE;
+            self.agent_packed[base + 1] = ag.fx;
+            self.agent_packed[base + 2] = ag.fy;
+            self.agent_packed[base + 3] = if ag.boarding_raft_id != 0 {
+                0.48
+            } else {
+                self.surface_height_at(ag.x, ag.y)
+            };
+            self.agent_packed[base + 12] = ag.walk_phase;
+            self.agent_packed[base + 13] = ag.dir_x;
+            if ag.id == self.focused_agent_id {
+                self.focus_packed[5] = ag.fx as f64;
+                self.focus_packed[6] = ag.fy as f64;
+                self.focus_packed[7] = self.agent_packed[base + 3] as f64;
+            }
+        }
+        let max_w = MAX_WILDLIFE + MAX_BIRDS;
+        let mut wi_out = 0usize;
+        for wl in &self.wildlife {
+            if wi_out >= max_w { break; }
+            let base = wi_out * WILDLIFE_STRIDE;
+            self.wildlife_packed[base] = wl.fx;
+            self.wildlife_packed[base + 1] = wl.fy;
+            self.wildlife_packed[base + 5] = wl.phase;
+            wi_out += 1;
+        }
+        for b in &self.birds {
+            if wi_out >= max_w { break; }
+            let base = wi_out * WILDLIFE_STRIDE;
+            self.wildlife_packed[base] = b.fx;
+            self.wildlife_packed[base + 1] = b.fy;
+            self.wildlife_packed[base + 5] = b.phase;
+            wi_out += 1;
+        }
+    }
+
     pub fn sync_render_buffers(&mut self) {
         let n = self.n;
         let total_pop = self.agents.len() as u32;
@@ -122,7 +163,7 @@ impl DriftWorld {
             self.tile_packed[base + 7] = self.scar[ci];
         }
 
-        // Structures buffer
+        // Structures buffer (stride 12 with v0.3 legacy owner metadata)
         let s_count = self.structs.len().min(MAX_STRUCTS);
         self.struct_packed_count = s_count;
         for (i, st) in self.structs.iter().take(s_count).enumerate() {
@@ -135,6 +176,10 @@ impl DriftWorld {
             self.struct_packed[base + 5] = st.island_id as f32;
             self.struct_packed[base + 6] = st.extra as f32;
             self.struct_packed[base + 7] = st.age_years;
+            self.struct_packed[base + 8] = st.owner_seed as f32;
+            self.struct_packed[base + 9] = st.owner_meta as f32;
+            self.struct_packed[base + 10] = st.built_year as f32;
+            self.struct_packed[base + 11] = st.owner_age;
         }
 
         // Flotsam buffer
@@ -150,10 +195,16 @@ impl DriftWorld {
             self.flotsam_packed[base + 5] = fl.ttl as f32;
         }
 
-        // Agents buffer
+        // Agents buffer (stride 16 with walk_phase, dir_x, carry_flags, gut_tone)
         let a_count = self.agents.len().min(MAX_POP);
         for (i, ag) in self.agents.iter().take(a_count).enumerate() {
             let base = i * AGENT_STRIDE;
+            let carry_flags = (if ag.carry_wood > 0 { 1u32 } else { 0 })
+                | (if ag.carry_herb > 0 { 2 } else { 0 })
+                | (if ag.carry_food > 0.15 { 4 } else { 0 })
+                | (if ag.age_years >= 50.0 { 8 } else { 0 })
+                | (if ag.partner_id != 0 { 16 } else { 0 })
+                | (if ag.dialect < 0.0 { 32 } else { 0 });
             self.agent_packed[base] = ag.id as f32;
             self.agent_packed[base + 1] = ag.fx;
             self.agent_packed[base + 2] = ag.fy;
@@ -170,6 +221,10 @@ impl DriftWorld {
             self.agent_packed[base + 9] = ag.health_state as f32;
             self.agent_packed[base + 10] = (ag.pregnant_ticks as f32 / 180.0).clamp(0.0, 1.0);
             self.agent_packed[base + 11] = ag.name_seed as f32;
+            self.agent_packed[base + 12] = ag.walk_phase;
+            self.agent_packed[base + 13] = ag.dir_x;
+            self.agent_packed[base + 14] = carry_flags as f32;
+            self.agent_packed[base + 15] = ag.gut_tone;
         }
 
         // Rafts buffer

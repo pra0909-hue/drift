@@ -1,6 +1,6 @@
 /**
- * DRIFT v0.2.1 Cloudflare Worker
- * - Serves zero-dependency WebGL2 + Rust/WASM assets (env.ASSETS or edge-cached GitHub fallback)
+ * DRIFT v0.3 Cloudflare Worker
+ * - Serves HD-2D Three.js + watercolor 2D + Rust/WASM assets (env.ASSETS or edge-cached GitHub fallback)
  * - GET  /api/health     : Health, version, default model, and pinned asset ref
  * - POST /api/chat       : Focused castaway dialogue (optional Gemini API / BYOK + deterministic fallback)
  * - POST /api/chronicle  : Coastal field-journal note (optional Gemini API / BYOK + deterministic fallback)
@@ -335,14 +335,16 @@ const ASSET_MAP = {
   "/": { file: "index.html", contentType: "text/html; charset=utf-8" },
   "/index.html": { file: "index.html", contentType: "text/html; charset=utf-8" },
   "/drift_core.wasm": { file: "drift_core.wasm", contentType: "application/wasm" },
+  "/vendor/three.module.min.js": { file: "vendor/three.module.min.js", contentType: "application/javascript; charset=utf-8" },
   "/css/drift.css": { file: "css/drift.css", contentType: "text/css; charset=utf-8" },
   "/js/protocol.js": { file: "js/protocol.js", contentType: "application/javascript; charset=utf-8" },
-  "/js/math.js": { file: "js/math.js", contentType: "application/javascript; charset=utf-8" },
   "/js/naming.js": { file: "js/naming.js", contentType: "application/javascript; charset=utf-8" },
   "/js/voice.js": { file: "js/voice.js", contentType: "application/javascript; charset=utf-8" },
   "/js/dialogue.js": { file: "js/dialogue.js", contentType: "application/javascript; charset=utf-8" },
-  "/js/shaders.js": { file: "js/shaders.js", contentType: "application/javascript; charset=utf-8" },
-  "/js/renderer.js": { file: "js/renderer.js", contentType: "application/javascript; charset=utf-8" },
+  "/js/sprites2d.js": { file: "js/sprites2d.js", contentType: "application/javascript; charset=utf-8" },
+  "/js/audio.js": { file: "js/audio.js", contentType: "application/javascript; charset=utf-8" },
+  "/js/storage.js": { file: "js/storage.js", contentType: "application/javascript; charset=utf-8" },
+  "/js/renderer3d.js": { file: "js/renderer3d.js", contentType: "application/javascript; charset=utf-8" },
   "/js/main.js": { file: "js/main.js", contentType: "application/javascript; charset=utf-8" }
 };
 
@@ -355,17 +357,18 @@ export default {
       return Response.json({
         status: "ok",
         service: "drift-islands",
-        version: "0.2.1",
+        version: "0.3.0",
         default_model: resolveModel(env, null),
         asset_ref: env.ASSET_GIT_REF || "main",
         llm_configured: Boolean(env.GEMINI_API_KEY),
         features: [
-          "ghibli_painterly_webgl2",
-          "billowing_cumulus_sky",
-          "cel_shaded_caustics_ocean",
-          "organic_multi_puff_flora",
+          "hd2d_threejs_watercolor_sprites",
+          "close_up_companion_fullscreen",
+          "binary_autosave_and_away_letter",
+          "structure_and_grave_legacies",
+          "procedural_ambient_soundscape",
+          "seamless_caustics_ocean",
           "raft_voyages_and_first_contact",
-          "extinct_island_recolonization",
           "spontaneous_36_trigger_voice",
           "child_safe_dialogue"
         ]

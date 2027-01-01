@@ -3,6 +3,7 @@ pub mod agents;
 pub mod ecology;
 pub mod focus;
 pub mod pack;
+pub mod persist;
 pub mod voyages;
 
 use crate::guard::{InterventionError, RiverbedBoundaryGuard};
@@ -22,9 +23,9 @@ pub const MAX_RAFTS: usize = 12;
 pub const TELEMETRY_LEN: usize = 36;
 pub const ISLAND_STRIDE: usize = 18;
 pub const TILE_STRIDE: usize = 8;
-pub const STRUCT_STRIDE: usize = 8;
+pub const STRUCT_STRIDE: usize = 12;
 pub const FLOTSAM_STRIDE: usize = 6;
-pub const AGENT_STRIDE: usize = 12;
+pub const AGENT_STRIDE: usize = 16;
 pub const WILDLIFE_STRIDE: usize = 7;
 pub const FOCUS_LEN: usize = 56;
 pub const CHRONICLE_STRIDE: usize = 8;
@@ -108,8 +109,12 @@ pub struct DriftStruct {
     pub kind: u8, // 1=fire, 2=bivouac, 3=hut, 4=store, 5=grave
     pub fuel_or_hp: f32,
     pub max_val: f32,
-    pub extra: u32, // grave: deceased name_seed; fire: lit(1)/out(0)
+    pub extra: u32, // grave: death cause (1..6); fire: lit(1)/out(0)
     pub age_years: f32,
+    pub owner_seed: u32,
+    pub owner_meta: u8, // bit0 = sex, bit1 = dialect < 0
+    pub built_year: u32,
+    pub owner_age: f32,
 }
 
 #[derive(Clone, Debug)]
@@ -165,6 +170,7 @@ pub struct Castaway {
     pub crowd_pref: f32,
     pub bravery: f32,
     pub dir_hint: u8,
+    pub dir_x: f32,
     pub walk_phase: f32,
     pub boarding_raft_id: u32,
 }
@@ -200,6 +206,11 @@ impl Castaway {
         } else {
             3 // adult
         }
+    }
+
+    #[inline]
+    pub fn owner_meta(&self) -> u8 {
+        (self.sex & 1) | if self.dialect < 0.0 { 2 } else { 0 }
     }
 }
 
@@ -351,6 +362,7 @@ pub struct DriftWorld {
     pub chronicle_packed: [f64; MAX_CHRONICLE * CHRONICLE_STRIDE],
     pub overheard_packed: [f64; OVERHEARD_LEN],
     pub agent_pos_scratch: [f32; 4],
+    pub save_buf: Vec<u8>,
 }
 
 impl DriftWorld {
@@ -443,6 +455,7 @@ impl DriftWorld {
             chronicle_packed: [0.0; MAX_CHRONICLE * CHRONICLE_STRIDE],
             overheard_packed: [0.0; OVERHEARD_LEN],
             agent_pos_scratch: [0.0; 4],
+            save_buf: Vec::new(),
         };
 
         w.generate_archipelago();

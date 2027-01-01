@@ -160,3 +160,82 @@ export function formatChronicleLine(entry, islands) {
 export function describeAncestorCause(cause) {
   return CAUSE_NAMES[cause] || '老い';
 }
+
+export function castawayNameFromMeta(nameSeed, ownerMeta = 0) {
+  const m = Number(ownerMeta) | 0;
+  const sex = m & 1;
+  const dialect = (m & 2) ? -1 : 1;
+  return castawayName(Number(nameSeed) >>> 0, sex, dialect);
+}
+
+export function describeTimeOfDay(daySeconds) {
+  const hr = (Math.max(0, Number(daySeconds) || 0) / 3600) % 24;
+  if (hr < 4.5 || hr >= 20.5) return '夜';
+  if (hr < 6.8) return '夜明け';
+  if (hr < 11.2) return '朝';
+  if (hr < 15.8) return '昼下がり';
+  if (hr < 18.6) return '夕暮れ';
+  return '宵';
+}
+
+export function formatStructureLegacy(st) {
+  if (!st) return '';
+  const kind = Math.round(st.kind || 0);
+  const year = Math.max(1, Math.round(st.builtYear || 1));
+  const owner = st.ownerSeed > 0 ? castawayNameFromMeta(st.ownerSeed, st.ownerMeta) : '誰か';
+  const age = Math.round(st.ownerAge || 0);
+  const extra = Math.round(st.extra || 0);
+  switch (kind) {
+    case 1:
+      return extra > 0
+        ? `${owner}が第${year}年に起こした焚き火`
+        : `${owner}の残した冷えた灰跡（第${year}年）`;
+    case 2:
+      return `${owner}が第${year}年に編んだ仮小屋`;
+    case 3:
+      return `${owner}が第${year}年に組んだ小屋`;
+    case 4:
+      return `${owner}が第${year}年に立てた保存庫`;
+    case 5: {
+      const cause = CAUSE_NAMES[extra] || '老衰';
+      return `第${year}年、${cause}で眠った${owner}${age > 0 ? `（${age}歳）` : ''}の石積み`;
+    }
+    default:
+      return '';
+  }
+}
+
+export function formatAwayPostcard(delta) {
+  if (!delta) return '';
+  const parts = [];
+  const seasons = Math.max(0, Math.round(delta.seasonsPassed || 0));
+  const births = Math.max(0, Math.round(delta.births || 0));
+  const deaths = Math.max(0, Math.round(delta.deaths || 0));
+  const huts = Math.max(0, Math.round(delta.hutsDelta || 0));
+  const voyages = Math.max(0, Math.round(delta.voyages || 0));
+  const contacts = Math.max(0, Math.round(delta.contacts || 0));
+
+  if (seasons >= 4) {
+    parts.push(`留守の間に、島には${Math.round(seasons / 4)}年あまりの風と潮が巡りました。`);
+  } else if (seasons >= 1) {
+    parts.push(`留守の間に、${seasons}つ季節が移ろいました。`);
+  } else {
+    parts.push('留守の間にも、島では静かに朝と夜が巡りました。');
+  }
+
+  const events = [];
+  if (births > 0) events.push(`${births}人の新しい声が生まれ`);
+  if (huts > 0) events.push(`${huts}軒の小屋が増え`);
+  if (contacts > 0) events.push('よその島と初めて出会い');
+  else if (voyages > 0) events.push('丸木筏が海へ出');
+  if (deaths > 0) events.push(`${deaths}つの石積みが残され`);
+
+  if (delta.lostFocusName) {
+    parts.push(`追っていた${delta.lostFocusName}は島に眠り、次の暮らしが灯を受け継いでいます。`);
+  } else if (events.length > 0) {
+    parts.push(`${events.join('、')}ました。`);
+  } else {
+    parts.push('焚き火はまだ静かに燃えています。');
+  }
+  return parts.join('\n');
+}

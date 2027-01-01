@@ -89,9 +89,10 @@ impl DriftWorld {
         let mut focus_ev_add: u32 = 0;
 
         // Track newly placed structures this tick so agents don't stack on top of each other
-        let mut new_fires: Vec<(usize, usize, u8)> = Vec::new();
-        let mut new_bivouacs: Vec<(usize, usize, u8)> = Vec::new();
-        let mut new_stores: Vec<(usize, usize, u8)> = Vec::new();
+        // (x, y, island_id, owner_seed, owner_meta, owner_age)
+        let mut new_fires: Vec<(usize, usize, u8, u32, u8, f32)> = Vec::new();
+        let mut new_bivouacs: Vec<(usize, usize, u8, u32, u8, f32)> = Vec::new();
+        let mut new_stores: Vec<(usize, usize, u8, u32, u8, f32)> = Vec::new();
         let mut remove_flotsam: Vec<usize> = Vec::new();
         let mut remove_wildlife: Vec<usize> = Vec::new();
 
@@ -501,7 +502,7 @@ impl DriftWorld {
                     && self.elev[ci] >= 0.17
                     && self.structs.len() + new_fires.len() + new_bivouacs.len() + new_stores.len() < MAX_STRUCTS
                 {
-                    new_fires.push((ag.x, ag.y, ag.island_id));
+                    new_fires.push((ag.x, ag.y, ag.island_id, ag.name_seed, ag.owner_meta(), ag.age_years));
                     ag.carry_wood -= 1;
                     ag.state = 2;
                     if !self.islands[iid].first_fire_logged {
@@ -529,6 +530,10 @@ impl DriftWorld {
                         st.kind = 3;
                         st.fuel_or_hp = 1.0;
                         st.max_val = 1.0;
+                        st.owner_seed = ag.name_seed;
+                        st.owner_meta = ag.owner_meta();
+                        st.built_year = self.year;
+                        st.owner_age = ag.age_years;
                         ag.carry_wood -= 2;
                         ag.has_home = true;
                         ag.home_x = st.x;
@@ -550,7 +555,7 @@ impl DriftWorld {
                         && min_fire_dist <= 6.5
                         && self.elev[ci] >= 0.18
                     {
-                        new_stores.push((ag.x, ag.y, ag.island_id));
+                        new_stores.push((ag.x, ag.y, ag.island_id, ag.name_seed, ag.owner_meta(), ag.age_years));
                         island_stores[iid] += 1;
                         ag.carry_wood -= 2;
                         ag.state = 3;
@@ -570,7 +575,7 @@ impl DriftWorld {
                             && self.elev[ci] >= 0.18
                             && self.structs.len() + new_fires.len() + new_bivouacs.len() + new_stores.len() < MAX_STRUCTS
                         {
-                            new_bivouacs.push((ag.x, ag.y, ag.island_id));
+                            new_bivouacs.push((ag.x, ag.y, ag.island_id, ag.name_seed, ag.owner_meta(), ag.age_years));
                             ag.carry_wood -= 2;
                             ag.has_home = true;
                             ag.home_x = ag.x;
@@ -657,7 +662,7 @@ impl DriftWorld {
                             let p_gen = partner_snap.map(|p| p.age_years as u32).unwrap_or(0);
                             let _ = p_gen;
                             let child_sex = (self.evo_rng.next_u32() & 1) as u8;
-                            let child_seed = self.evo_rng.next_u32();
+                            let child_seed = (self.evo_rng.next_u32() & 0x00FF_FFFF).max(1);
                             let child_dialect = (0.55 * ag.dialect + 0.45 * isl_dialect
                                 + self.evo_rng.range_f64(-0.08, 0.08) as f32)
                                 .clamp(-1.0, 1.0);
@@ -707,6 +712,7 @@ impl DriftWorld {
                                 crowd_pref: self.evo_rng.range_f64(-0.35, 0.55) as f32,
                                 bravery: self.evo_rng.range_f64(0.15, 0.85) as f32,
                                 dir_hint: 1,
+                                dir_x: 1.0,
                                 walk_phase: 0.0,
                                 boarding_raft_id: 0,
                             });
@@ -998,6 +1004,9 @@ impl DriftWorld {
                     }
                 }
                 if best_nx != ag.x || best_ny != ag.y {
+                    if best_nx != ag.x {
+                        ag.dir_x = (best_nx as f32 - ag.x as f32).signum();
+                    }
                     if ag.x < n && ag.y < n && self.occ_scratch[ci] > 0 {
                         self.occ_scratch[ci] -= 1;
                     }
@@ -1067,8 +1076,9 @@ impl DriftWorld {
             }
         }
 
-        // Spawn newly built structures
-        for (x, y, isl_id) in new_fires {
+        // Spawn newly built structures with v0.3 legacy owner metadata
+        let cur_year = self.year;
+        for (x, y, isl_id, owner_seed, owner_meta, owner_age) in new_fires {
             if self.structs.len() < MAX_STRUCTS {
                 self.structs.push(DriftStruct {
                     x,
@@ -1079,10 +1089,14 @@ impl DriftWorld {
                     max_val: 1.0,
                     extra: 1,
                     age_years: 0.0,
+                    owner_seed,
+                    owner_meta,
+                    built_year: cur_year,
+                    owner_age,
                 });
             }
         }
-        for (x, y, isl_id) in new_bivouacs {
+        for (x, y, isl_id, owner_seed, owner_meta, owner_age) in new_bivouacs {
             if self.structs.len() < MAX_STRUCTS {
                 self.structs.push(DriftStruct {
                     x,
@@ -1093,10 +1107,14 @@ impl DriftWorld {
                     max_val: 1.0,
                     extra: 0,
                     age_years: 0.0,
+                    owner_seed,
+                    owner_meta,
+                    built_year: cur_year,
+                    owner_age,
                 });
             }
         }
-        for (x, y, isl_id) in new_stores {
+        for (x, y, isl_id, owner_seed, owner_meta, owner_age) in new_stores {
             if self.structs.len() < MAX_STRUCTS {
                 self.structs.push(DriftStruct {
                     x,
@@ -1107,6 +1125,10 @@ impl DriftWorld {
                     max_val: 1.0,
                     extra: 0,
                     age_years: 0.0,
+                    owner_seed,
+                    owner_meta,
+                    built_year: cur_year,
+                    owner_age,
                 });
             }
         }
@@ -1154,14 +1176,14 @@ impl DriftWorld {
         death_causes.sort_unstable_by_key(|&(i, _)| i);
         death_causes.dedup_by_key(|e| e.0);
         if !death_causes.is_empty() {
-            let mut dead_ids: Vec<(u32, u8, usize, usize, u8, u32, f32)> = Vec::new();
+            let mut dead_ids: Vec<(u32, u8, usize, usize, u8, u32, f32, u8)> = Vec::new();
             for &(di, cause) in &death_causes {
                 let ag = &self.agents[di];
-                dead_ids.push((ag.id, ag.island_id, ag.x, ag.y, cause, ag.name_seed, ag.age_years));
+                dead_ids.push((ag.id, ag.island_id, ag.x, ag.y, cause, ag.name_seed, ag.age_years, ag.owner_meta()));
             }
 
             // Record graves & last survivor metadata
-            for &(_, isl_id, gx, gy, _, ns, age) in &dead_ids {
+            for &(_, isl_id, gx, gy, cause, ns, age, meta) in &dead_ids {
                 self.total_deaths += 1;
                 let iid = isl_id as usize;
                 if iid < self.island_count {
@@ -1180,8 +1202,12 @@ impl DriftWorld {
                         kind: 5,
                         fuel_or_hp: 1.0,
                         max_val: 1.0,
-                        extra: ns,
+                        extra: cause as u32,
                         age_years: 0.0,
+                        owner_seed: ns,
+                        owner_meta: meta,
+                        built_year: cur_year,
+                        owner_age: age,
                     });
                     self.total_graves += 1;
                 }
@@ -1193,7 +1219,7 @@ impl DriftWorld {
             }
 
             // Clear partner link & set grief on survivors
-            for &(dead_id, _, _, _, _, _, _) in &dead_ids {
+            for &(dead_id, _, _, _, _, _, _, _) in &dead_ids {
                 for ag in &mut self.agents {
                     if ag.partner_id == dead_id {
                         ag.partner_id = 0;
@@ -1206,7 +1232,7 @@ impl DriftWorld {
             }
 
             // Smooth lineage handoff if focused resident passed away
-            for &(dead_id, isl_id, dx, dy, cause, ns, _) in &dead_ids {
+            for &(dead_id, isl_id, dx, dy, cause, ns, _, _) in &dead_ids {
                 if dead_id == self.focused_agent_id {
                     self.focus_ancestor_cause = cause;
                     self.focus_ancestor_name_seed = ns;
