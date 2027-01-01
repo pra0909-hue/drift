@@ -67,7 +67,7 @@ for (const trig of DRIFT_TRIGGERS) {
     foc[F_ISL_POP] = 6; foc[F_ISL_FIRES] = 1;
     const out = generateDriftMonologue(foc, tel, trig, age + sex);
     assert.equal(out.trigger, trig);
-    assert.ok(out.text.length >= 8 && !/undefined|NaN|\.\.\.\.|。。|ねね。|かよ。|だだ。|なな。|よよ。|かか。/.test(out.text), `bad monologue: ${out.text}`);
+    assert.ok(out.text.length >= 8 && !/undefined|NaN|\.\.\.\.|。。|ねね。|かよ。|だだ。|なな。|よよ。|かか。|ようなの。/.test(out.text), `bad monologue: ${out.text}`);
     assert.equal(FORBIDDEN.test(out.text), false);
     if (age < 15) {
       const kc = driftCountKanji(out.text);

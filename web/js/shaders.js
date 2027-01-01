@@ -313,12 +313,15 @@ void main() {
   col = mix(col, foamCol, foam * 0.82);
 
   float d = length(vPos - uCamPos);
-  float fogAmt = clamp((d - 115.0) / 245.0, 0.0, 0.72);
-  vec3 fogCol = mix(vec3(0.78, 0.92, 0.93), vec3(0.09, 0.17, 0.30), uNight);
+  float edgeDist = length(vXZ - vec2(uGridSize * 0.5));
+  float rimFade = smoothstep(uGridSize * 0.5 + 120.0, uGridSize * 0.5 + 390.0, edgeDist);
+  float fogAmt = clamp((d - 135.0) / 290.0, 0.0, 0.90);
+  fogAmt = max(fogAmt, rimFade * 0.95);
+  vec3 fogCol = mix(vec3(0.76, 0.91, 0.95), vec3(0.09, 0.17, 0.30), uNight);
   if (uWeather > 2.2) fogCol = mix(fogCol, mix(vec3(0.54, 0.64, 0.70), vec3(0.18, 0.22, 0.30), uNight), 0.52);
   col = mix(col, fogCol, fogAmt);
 
-  float alpha = mix(0.88, 0.66, shallow * 0.62);
+  float alpha = mix(0.88, 0.66, shallow * 0.62) * (1.0 - rimFade * 0.96);
   fragColor = vec4(col, alpha);
 }`;
 

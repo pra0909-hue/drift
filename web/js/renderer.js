@@ -121,8 +121,8 @@ export class DriftRenderer {
 
     this.target = [DRIFT_GRID * 0.5, 0.8, DRIFT_GRID * 0.5];
     this.yaw = 0.62;
-    this.pitch = 0.62;
-    this.distance = 176.0;
+    this.pitch = 0.59;
+    this.distance = 194.0;
     this.vpMatrix = new Float32Array(16);
     this.invVpMatrix = null;
     this.camPos = [0, 90, 0];
@@ -201,18 +201,18 @@ export class DriftRenderer {
     const gl = this.gl;
     this.skyVao = gl.createVertexArray();
 
-    // 32x32 ocean plane (4x fewer vertices than 64x64 while staying silky smooth)
-    const wSegs = 32;
-    const minXZ = -110;
-    const maxXZ = DRIFT_GRID + 110;
-    const span = maxXZ - minXZ;
+    // Non-linear ocean mesh: crisp waves across islands (-36..DRIFT_GRID+36) plus wide skirt to ±480 so edges never appear
+    const axis = [-480, -320, -210, -135, -80];
+    for (let i = 0; i <= 24; i++) axis.push(-36 + (i / 24) * (DRIFT_GRID + 72));
+    axis.push(DRIFT_GRID + 80, DRIFT_GRID + 135, DRIFT_GRID + 210, DRIFT_GRID + 320, DRIFT_GRID + 480);
+    const wSegs = axis.length - 1;
     const wVerts = [];
     for (let gy = 0; gy < wSegs; gy++) {
-      const z0 = minXZ + (gy / wSegs) * span;
-      const z1 = minXZ + ((gy + 1) / wSegs) * span;
+      const z0 = axis[gy];
+      const z1 = axis[gy + 1];
       for (let gx = 0; gx < wSegs; gx++) {
-        const x0 = minXZ + (gx / wSegs) * span;
-        const x1 = minXZ + ((gx + 1) / wSegs) * span;
+        const x0 = axis[gx];
+        const x1 = axis[gx + 1];
         wVerts.push(x0, z0, x1, z0, x1, z1, x0, z0, x1, z1, x0, z1);
       }
     }
@@ -337,8 +337,8 @@ export class DriftRenderer {
   focusOverview() {
     this.followFocus = false;
     this.target = [DRIFT_GRID * 0.5, 0.8, DRIFT_GRID * 0.5];
-    this.distance = 176.0;
-    this.pitch = 0.62;
+    this.distance = 194.0;
+    this.pitch = 0.59;
   }
 
   focusIsland(cx, cy) {
@@ -531,7 +531,7 @@ export class DriftRenderer {
     ];
     this.camPos = eye;
     const aspect = Math.max(0.1, this.viewW / Math.max(1, this.viewH));
-    const proj = mat4Perspective(0.76, aspect, 0.5, 680.0);
+    const proj = mat4Perspective(0.76, aspect, 0.5, 1050.0);
     const view = mat4LookAt(eye, this.target, [0, 1, 0]);
     this.vpMatrix = mat4Mul(proj, view);
     this.invVpMatrix = mat4Invert(this.vpMatrix);

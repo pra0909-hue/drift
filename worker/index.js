@@ -126,7 +126,7 @@ function tailForVoice(age, sex) {
 function cleanJoinVoice(body, tail) {
   const b = String(body || "").trim().replace(/[。、！？」]+$/g, "");
   if (!b) return tail;
-  if (/[よねなさかぞわだの]$/.test(b) || b.endsWith("もん")) return `${b}。`;
+  if (/[よねなさかぞわだの]$/.test(b) || b.endsWith("もん") || b.endsWith("よう")) return `${b}。`;
   return `${b}${tail}`;
 }
 
