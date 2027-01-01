@@ -141,6 +141,10 @@ function driftCleanJoin(base, tail) {
   if (/[よねなさかぞわだの]$/.test(b) || /(もん|よう|くれ|ろ|なきゃ|ないと|ありがとう|いい|ない)$/.test(b)) {
     return `${b}。`;
   }
+  if (b.endsWith('そう')) {
+    const sm = { 'な。': 'だな。', 'ね。': 'だね。', 'よ。': 'だよ。', 'かな。': 'かな。', 'だよ。': 'だよ。', 'だな。': 'だな。' };
+    return `${b}${sm[tail] || 'だ。'}`;
+  }
   if (b.endsWith('い')) {
     return /^[なねよの]/.test(tail) ? `${b}${tail}` : `${b}。`;
   }

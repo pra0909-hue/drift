@@ -487,13 +487,19 @@ export class WatercolorSpriteAtelier {
     cv.width = 256;
     cv.height = 256;
     const ctx = cv.getContext('2d');
-    const ink = '#3c2a20';
+    const ink = '#4e3729';
 
     const leafPal = season === 3
-      ? { shd: '#7f4b2c', base: '#b86d35', mid: '#dc923e', hi: '#f4c65c' }
+      ? { shd: '#8c5332', base: '#c97c3e', mid: '#e6a54b', hi: '#f7d46f' }
       : season === 4
-        ? { shd: '#3e5248', base: '#557061', mid: '#708c7a', hi: '#95ad9d' }
-        : { shd: '#215437', base: '#2e723d', mid: '#4b9b47', hi: '#7ec958' };
+        ? { shd: '#4f685c', base: '#698574', mid: '#87a392', hi: '#acc2b3' }
+        : { shd: '#33724d', base: '#4a984f', mid: '#6ec057', hi: '#9be06e' };
+
+    const pinePal = season === 3
+      ? { shd: '#4a6b48', base: '#638854', mid: '#84a965', hi: '#a9cc7a' }
+      : season === 4
+        ? { shd: '#4a6258', base: '#627d70', mid: '#7e9b8b', hi: '#a2bcad' }
+        : leafPal;
 
     const drawLeafPuff = (cx, cy, rx, ry, col, stroke = true) => {
       ctx.beginPath();
@@ -501,19 +507,19 @@ export class WatercolorSpriteAtelier {
       ctx.fillStyle = col;
       ctx.fill();
       if (stroke) {
-        ctx.strokeStyle = 'rgba(42, 48, 32, 0.36)';
-        ctx.lineWidth = 2.0;
+        ctx.strokeStyle = 'rgba(56, 72, 46, 0.14)';
+        ctx.lineWidth = 1.4;
         ctx.stroke();
       }
     };
 
     if (variant === 3) {
       // Cozy flowering coastal shrub / herb bush
-      drawLeafPuff(92, 198, 42, 34, leafPal.shd);
-      drawLeafPuff(164, 200, 44, 34, leafPal.shd);
-      drawLeafPuff(128, 182, 54, 42, leafPal.base);
-      drawLeafPuff(106, 166, 36, 28, leafPal.mid);
-      drawLeafPuff(148, 164, 38, 28, leafPal.mid);
+      drawLeafPuff(92, 198, 42, 34, leafPal.shd, true);
+      drawLeafPuff(164, 200, 44, 34, leafPal.shd, true);
+      drawLeafPuff(128, 182, 54, 42, leafPal.base, true);
+      drawLeafPuff(106, 166, 36, 28, leafPal.mid, false);
+      drawLeafPuff(148, 164, 38, 28, leafPal.mid, false);
       drawLeafPuff(126, 148, 28, 20, leafPal.hi, false);
       const blossoms = [[96, 166, '#fff8e2'], [134, 152, '#a7e2e8'], [158, 174, '#ffe182'], [118, 188, '#fff7e0']];
       for (const [fx, fy, fc] of blossoms) {
@@ -523,34 +529,60 @@ export class WatercolorSpriteAtelier {
         ctx.beginPath(); ctx.arc(fx, fy, 2.2, 0, Math.PI * 2); ctx.fill();
       }
     } else if (variant === 1) {
-      // Tall gentle coastal cedar / cypress with layered brush boughs
-      ctx.fillStyle = '#6c4932';
+      // Airy organic tapering coastal cedar/pine with soft watercolor bough washes (no stacked dark rings)
+      ctx.fillStyle = '#855e41';
       ctx.strokeStyle = ink;
-      ctx.lineWidth = 3.0;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.moveTo(116, 248); ctx.quadraticCurveTo(122, 190, 125, 118);
-      ctx.lineTo(132, 118); ctx.quadraticCurveTo(135, 190, 142, 248);
+      ctx.moveTo(117, 248); ctx.quadraticCurveTo(122, 194, 125, 118);
+      ctx.lineTo(132, 118); ctx.quadraticCurveTo(135, 194, 140, 248);
       ctx.closePath();
       ctx.fill(); ctx.stroke();
 
-      const tiers = [
-        [128, 180, 74, 34],
-        [128, 142, 62, 32],
-        [128, 106, 50, 30],
-        [128, 72, 38, 26],
-        [128, 44, 24, 20],
+      // Continuous tapering bough silhouette painted back-to-front with soft irregular clusters
+      const shadowBoughs = [
+        [102, 188, 42, 26], [156, 190, 40, 25], [128, 176, 52, 28],
+        [106, 150, 36, 25], [152, 154, 34, 24], [128, 140, 44, 26],
+        [114, 112, 30, 24], [144, 116, 28, 22], [128, 102, 34, 25],
+        [120, 74, 24, 24],  [138, 78, 22, 22],  [128, 52, 22, 26],
+        [128, 32, 14, 18],
       ];
-      for (const [tx, ty, rx, ry] of tiers) {
-        drawLeafPuff(tx, ty + 6, rx, ry, leafPal.shd);
-        drawLeafPuff(tx - 6, ty, rx * 0.90, ry * 0.88, season === 3 ? '#5f7748' : leafPal.base);
-        drawLeafPuff(tx - 10, ty - 7, rx * 0.68, ry * 0.65, season === 3 ? '#769154' : leafPal.mid, false);
-        drawLeafPuff(tx - 14, ty - 12, rx * 0.42, ry * 0.40, season === 3 ? '#9ab266' : leafPal.hi, false);
+      for (const [bx, by, rx, ry] of shadowBoughs) {
+        drawLeafPuff(bx + 3, by + 5, rx, ry, pinePal.shd, true);
+      }
+      const baseBoughs = [
+        [96, 182, 36, 22], [152, 184, 34, 21], [126, 168, 48, 25],
+        [102, 146, 32, 22], [148, 148, 30, 20], [125, 134, 40, 24],
+        [110, 108, 27, 22], [141, 112, 24, 19], [126, 96, 31, 22],
+        [116, 70, 21, 22],  [134, 74, 19, 19],  [126, 48, 19, 24],
+        [126, 30, 12, 16],
+      ];
+      for (const [bx, by, rx, ry] of baseBoughs) {
+        drawLeafPuff(bx, by, rx, ry, pinePal.base, false);
+      }
+      const midWashes = [
+        [90, 174, 24, 15], [120, 160, 32, 18], [146, 176, 18, 12],
+        [98, 138, 22, 15], [122, 124, 28, 16],
+        [108, 100, 19, 14], [124, 88, 22, 14],
+        [116, 64, 15, 15], [124, 42, 13, 15],
+      ];
+      for (const [bx, by, rx, ry] of midWashes) {
+        drawLeafPuff(bx, by, rx, ry, pinePal.mid, false);
+      }
+      const hiTips = [
+        [86, 168, 14, 9], [116, 152, 17, 10],
+        [94, 132, 13, 9], [118, 116, 15, 9],
+        [106, 94, 11, 8], [120, 80, 12, 8],
+        [116, 56, 9, 9], [122, 34, 7, 8],
+      ];
+      for (const [bx, by, rx, ry] of hiTips) {
+        drawLeafPuff(bx, by, rx, ry, pinePal.hi, false);
       }
     } else {
       // Wide Studio Ghibli broadleaf oak (variant 0) or sunlit fruit tree (variant 2)
-      ctx.fillStyle = '#735036';
+      ctx.fillStyle = '#855e41';
       ctx.strokeStyle = ink;
-      ctx.lineWidth = 3.2;
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.moveTo(106, 248);
       ctx.quadraticCurveTo(118, 208, 116, 152);
@@ -565,15 +597,15 @@ export class WatercolorSpriteAtelier {
       ctx.fill();
       ctx.stroke();
 
-      // Cool underside shadow canopy mass
-      drawLeafPuff(84, 134, 52, 42, leafPal.shd);
-      drawLeafPuff(172, 136, 54, 42, leafPal.shd);
-      drawLeafPuff(128, 138, 66, 46, leafPal.shd);
+      // Soft underside shadow canopy mass
+      drawLeafPuff(84, 134, 52, 42, leafPal.shd, true);
+      drawLeafPuff(172, 136, 54, 42, leafPal.shd, true);
+      drawLeafPuff(128, 138, 66, 46, leafPal.shd, true);
 
       // Mid canopy painterly puffs
-      drawLeafPuff(76, 112, 50, 42, leafPal.base);
-      drawLeafPuff(178, 114, 50, 40, leafPal.base);
-      drawLeafPuff(128, 96, 68, 52, leafPal.base);
+      drawLeafPuff(76, 112, 50, 42, leafPal.base, false);
+      drawLeafPuff(178, 114, 50, 40, leafPal.base, false);
+      drawLeafPuff(128, 96, 68, 52, leafPal.base, false);
 
       // Sunlit upper-left watercolor crown highlights
       drawLeafPuff(92, 86, 44, 34, leafPal.mid, false);
@@ -583,8 +615,8 @@ export class WatercolorSpriteAtelier {
       drawLeafPuff(72, 92, 22, 16, leafPal.hi, false);
       drawLeafPuff(146, 70, 20, 14, leafPal.hi, false);
 
-      // Subtle hand-inked sunlit leaf flecks
-      ctx.fillStyle = 'rgba(255, 250, 212, 0.55)';
+      // Subtle dappled sunlit leaf flecks
+      ctx.fillStyle = 'rgba(255, 252, 222, 0.58)';
       for (const [dx, dy, dr] of [[96, 52, 5], [116, 44, 4], [78, 86, 4], [134, 62, 4.5], [160, 84, 3.8]]) {
         ctx.beginPath(); ctx.arc(dx, dy, dr, 0, Math.PI * 2); ctx.fill();
       }
@@ -592,11 +624,11 @@ export class WatercolorSpriteAtelier {
       if (variant === 2) {
         const fruits = [[86, 118], [114, 96], [142, 116], [168, 102], [126, 72], [96, 78], [156, 128]];
         for (const [fx, fy] of fruits) {
-          ctx.fillStyle = '#eb7747';
+          ctx.fillStyle = '#f08252';
           ctx.strokeStyle = ink;
-          ctx.lineWidth = 2.0;
+          ctx.lineWidth = 1.6;
           ctx.beginPath(); ctx.arc(fx, fy, 7.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = '#ffe5b0';
+          ctx.fillStyle = '#ffe9bd';
           ctx.beginPath(); ctx.arc(fx - 2.4, fy - 2.6, 2.4, 0, Math.PI * 2); ctx.fill();
         }
       }

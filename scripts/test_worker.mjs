@@ -72,6 +72,18 @@ assert.equal(c2.json.reply.includes('丸木筏'), false, `child reply kept hard 
 assert.equal(/ねね。|かよ。/.test(c2.json.reply), false, `double tail in c2: ${c2.json.reply}`);
 assert.equal(FORBIDDEN.test(c2.json.reply), false);
 
+// 3b. /api/chat そう tail grammar guard
+const cSou = await call('/api/chat', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    user_message: '暮らしはどう？',
+    perception: { name: 'ミルホ', age_years: 28, sex: 1, satiety: 0.7, hydration: 0.7, warmth: 0.6 },
+  }),
+});
+assert.equal(cSou.status, 200);
+assert.equal(/そう[なねよさ]。/.test(cSou.json.reply), false, `bad そう tail in cSou: ${cSou.json.reply}`);
+
 // 4. /api/chat invalid 400
 const cBad = await call('/api/chat', {
   method: 'POST',

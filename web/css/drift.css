@@ -39,6 +39,7 @@ html, body {
   z-index: 3;
   pointer-events: none;
   background:
+    radial-gradient(ellipse 36% 24% at 8% 6%, rgba(10, 26, 40, 0.30) 0%, rgba(10, 26, 40, 0) 100%),
     radial-gradient(ellipse 84% 78% at 50% 48%, rgba(0, 0, 0, 0) 58%, rgba(11, 24, 34, 0.28) 100%),
     linear-gradient(to bottom, rgba(255, 250, 235, 0.08) 0%, rgba(0, 0, 0, 0) 14%, rgba(0, 0, 0, 0) 86%, rgba(14, 28, 38, 0.16) 100%);
 }
@@ -50,7 +51,7 @@ html, body {
   left: 22px;
   z-index: 10;
   pointer-events: none;
-  text-shadow: 0 2px 10px rgba(8, 20, 30, 0.58);
+  text-shadow: 0 1px 3px rgba(8, 20, 32, 0.78), 0 3px 14px rgba(8, 20, 32, 0.56);
 }
 #clockLine {
   font-family: var(--serif);
