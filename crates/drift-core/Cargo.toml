@@ -1,0 +1,8 @@
+[package]
+name = "drift-core"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-dependency deterministic Rust/WASM core for DRIFT — 3–5 island castaway survival terrarium (Riverbed Theory L0–L3 + SRP v6.0)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
