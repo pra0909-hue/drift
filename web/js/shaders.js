@@ -321,7 +321,7 @@ void main() {
   if (uWeather > 2.2) fogCol = mix(fogCol, mix(vec3(0.54, 0.64, 0.70), vec3(0.18, 0.22, 0.30), uNight), 0.52);
   col = mix(col, fogCol, fogAmt);
 
-  float alpha = mix(0.88, 0.66, shallow * 0.62) * (1.0 - rimFade * 0.96);
+  float alpha = mix(1.0, 0.64, shallow) * (1.0 - rimFade);
   fragColor = vec4(col, alpha);
 }`;
 

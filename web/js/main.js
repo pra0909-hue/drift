@@ -125,7 +125,7 @@ class DriftApp {
     this.terrainDirty = false;
     this.lastFloraMs = performance.now();
     this.lastChartLen = -1;
-    this._islandCardNodes = [];
+    this.islandCardNodes = [];
     this._recordHistory(snap);
     this._refreshUi(snap, performance.now());
   }
